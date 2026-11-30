@@ -53,24 +53,20 @@ test('select game and mode, keep moderator drafts independent, restore offline',
   await page.getByRole('button', { name: 'Thư viện game', exact: true }).click();
   await page.getByRole('button', { name: 'Chọn Ma Sói', exact: true }).click();
   await page.getByRole('button', { name: 'Chọn chế độ quản trò', exact: true }).click();
-  await expect(page.getByLabel('Tên quản trò', { exact: true })).toHaveValue('');
-  await expect(page.getByLabel('Ghi chú của quản trò')).toHaveValue('');
-  await expect(page.locator('.draft-players')).toHaveCount(0);
-  // The first production download can take longer over the public network.
-  // Finish installing the PWA while online before asserting offline reload.
+  await expect(page.locator('select').first()).toHaveValue('9');
   if (process.env.TEST_BASE_URL) {
     await page.evaluate(async () => { await navigator.serviceWorker.ready; });
     await page.reload();
-    await expect(page.getByRole('textbox', { name: 'Tên người chơi', exact: true })).toBeVisible();
+    await expect(page.locator('select').first()).toBeVisible();
   }
   await page.context().setOffline(true);
-  await page.getByRole('textbox', { name: 'Tên người chơi', exact: true }).fill('Bình');
-  await page.getByRole('button', { name: 'Thêm vào danh sách' }).click();
-  await expect(page.getByText('Đã lưu trên thiết bị', { exact: true })).toBeVisible();
-  if (process.env.TEST_BASE_URL) {
-    await page.reload();
-    await expect(page.locator('.draft-players')).toContainText('Bình');
-  }
+  await page.locator('select').first().selectOption('4');
+  await page.locator('.moderator-setup button').first().click();
+  await expect(page.locator('.role-faction')).toHaveCount(3);
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: 'test-results/role-config-mobile.png', fullPage: true });
   await page.context().setOffline(false);
   await page.getByRole('button', { name: 'Thư viện game', exact: true }).click();
   await page.getByRole('button', { name: 'Chọn Kẻ gián điệp', exact: true }).click();
@@ -88,4 +84,33 @@ test('API rejects unimplemented games and local-only mode instead of creating a 
     expect(response.status()).toBe(400);
     expect((await response.json()).error).toBeTruthy();
   }
+});
+
+test('moderator can assign roles, resume the turn, count votes and finish a Werewolf game', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Chọn Ma Sói', exact: true }).click();
+  await page.getByRole('button', { name: 'Chọn chế độ quản trò', exact: true }).click();
+  await page.getByLabel('Số người chơi').selectOption('4');
+  await page.getByRole('button', { name: 'Tiếp tục · Chọn vai' }).click();
+  await page.getByRole('button', { name: 'Tiếp tục · Nhập tên' }).click();
+  for (const [i, name] of ['An', 'Binh', 'Chi', 'Dung'].entries()) await page.locator('.mod-names input').nth(i).fill(name);
+  await page.getByRole('button', { name: 'Bắt đầu đêm 1' }).click();
+  await expect(page.getByRole('heading', { name: 'Sói thường' })).toBeVisible();
+  await page.screenshot({ path: 'test-results/wolf-turn-mobile.png', fullPage: true });
+  await page.locator('.mod-step-block').nth(0).getByRole('button', { name: 'An' }).click();
+  await page.locator('.mod-step-block').nth(1).getByRole('button', { name: 'Chi' }).click();
+  await page.getByRole('button', { name: 'Ghi vai, dùng kỹ năng & gọi tiếp' }).click();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Tiên tri' })).toBeVisible();
+  await page.locator('.mod-step-block').nth(0).getByRole('button', { name: 'Binh' }).click();
+  await page.locator('.mod-step-block').nth(1).getByRole('button', { name: 'An' }).click();
+  await page.getByRole('button', { name: 'Ghi vai, dùng kỹ năng & gọi tiếp' }).click();
+  await expect(page.getByRole('heading', { name: 'Thảo luận buổi sáng' })).toBeVisible();
+  await page.getByRole('button', { name: 'Chuyển sang biểu quyết' }).click();
+  await page.getByLabel('Phiếu cho An').fill('2');
+  await page.getByLabel('Phiếu trắng').fill('1');
+  await page.getByRole('button', { name: 'Xác nhận treo An' }).click();
+  await expect(page.getByText('Phe Dân chiến thắng')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

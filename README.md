@@ -1,19 +1,19 @@
 # BoardGameWithLu
 
-PWA tiếng Việt hỗ trợ nhiều board game trên điện thoại. Luồng chính: **chọn game → chọn chế độ → chuẩn bị/tham gia**. Hiện có Ma Sói và Kẻ gián điệp trong thư viện; luật chính thức từng game sẽ được chủ dự án cung cấp sau.
+PWA tiếng Việt hỗ trợ nhiều board game trên điện thoại. Luồng chính: **chọn game → chọn chế độ → chuẩn bị/tham gia**. Ma Sói có chế độ quản trò trên một máy; chế độ nhiều người chơi vẫn là bản thử nghiệm. Kẻ gián điệp đang chờ luật chơi.
 
 ## Game và chế độ
 
 | Game | Chế độ quản trò | Chế độ nhiều người chơi |
 | --- | --- | --- |
-| Ma Sói | Chuẩn bị danh sách/ghi chú trên một máy; điều hành theo luật riêng sẽ bổ sung sau | Giữ bản thử nghiệm có sẵn: phòng, vai, lượt, reconnect |
+| Ma Sói | Chọn số người, cấu hình vai theo ba phe, ghi vai và dùng kỹ năng trong cùng lượt đêm đầu, điều hành đêm/ngày, biểu quyết, tính thắng và lưu ván trên máy | Giữ bản thử nghiệm có sẵn: phòng, vai, lượt, reconnect |
 | Kẻ gián điệp | Chuẩn bị danh sách/ghi chú trên một máy; chưa chia vai/tính kết quả | Màn hình chờ tính năng; chưa tạo phòng hoặc chạy luật |
 
-**Chế độ quản trò:** một người dùng ứng dụng, điều hành nhóm trực tiếp bằng lời. Bản chuẩn bị lưu riêng theo `gameId` trong IndexedDB, dùng được offline sau khi tải PWA. Không tạo phòng online hoặc yêu cầu bạn bè dùng điện thoại.
+**Chế độ quản trò:** một người dùng ứng dụng, điều hành nhóm trực tiếp bằng lời. Ván Ma Sói lưu trong IndexedDB sau mỗi bước, có hoàn tác 20 bước gần nhất và mở lại đúng lượt trên cùng thiết bị; dùng được offline sau khi tải PWA. Không tạo phòng online hoặc yêu cầu bạn bè dùng điện thoại. Dữ liệu chỉ nằm trên thiết bị/trình duyệt hiện tại, nên xóa dữ liệu trình duyệt hoặc đổi máy sẽ mất ván.
 
 **Chế độ nhiều người chơi:** vẫn có quản trò; người chơi vào phòng trên máy riêng. Một số thông tin riêng và thông báo lượt hiển thị trên màn hình người chơi. Phạm vi tự động hóa và luật cần được chốt riêng cho từng game; hệ thống không tự thay quản trò.
 
-Danh mục nằm ở `shared/catalog.ts`; luật thử nghiệm Ma Sói tách ở `shared/games/werewolf.ts`. Kẻ gián điệp chưa có engine; API từ chối yêu cầu tạo phòng game chưa sẵn sàng, không chuyển nhầm sang Ma Sói. Link phòng cũ `/?room=...`, phiên cũ và dữ liệu IndexedDB v1 được giữ tương thích.
+Danh mục nằm ở `shared/catalog.ts`; luật Ma Sói quản trò nằm ở `shared/games/werewolf-moderator.ts`, luật nhiều người chơi thử nghiệm nằm ở `shared/games/werewolf.ts`. Kẻ gián điệp chưa có engine; API từ chối yêu cầu tạo phòng game chưa sẵn sàng. Link phòng cũ `/?room=...`, phiên cũ và dữ liệu IndexedDB v1 được giữ tương thích.
 
 ## Bản đã deploy
 
@@ -101,7 +101,15 @@ Workflow `Check` kiểm tra mỗi push/PR. Workflow `Deploy Cloudflare (manual)`
 - Xúc xắc, chia hai đội, đồng hồ và bảng điểm trên một máy, chạy offline sau khi đã tải app.
 - Lịch sử lưu trên thiết bị khi nhận màn hình kết thúc, có xuất JSON. Chưa có đồng bộ lịch sử đa thiết bị hoặc nhập JSON.
 
-## Luật Ma Sói thử nghiệm hiện có (chưa phải luật chính thức)
+## Ma Sói chế độ quản trò trên một máy
+
+Quản trò chọn 4–20 người, có gợi ý bộ vai và được chỉnh số vai theo ba phe trước khi bắt đầu. Người chơi dùng thẻ vật lý; ở đêm đầu, mỗi vai được gọi đúng một lượt để **ghi người giữ vai và dùng kỹ năng ngay**. Người chưa được gán là Dân làng. Hành động gây chết trong đêm đầu được xử lý sau khi đã ghi đủ vai; bản ván cũ đang ở bước ghi vai vẫn tiếp tục theo luồng cũ để không mất lượt. Hệ thống nhắc điều kiện dùng kỹ năng, ghi kết quả soi/giết và tự xét phe thắng. Vai phe thứ ba ưu tiên xét thắng theo thứ tự Thằng khờ → Kẻ tẩm dầu → Thợ săn tiền thưởng → Cupid; sau đó đến Sói → Dân.
+
+Biểu quyết: quản trò nhập số phiếu cho mỗi người còn sống và phiếu trắng. Nhiều người cùng đứng đầu, hoặc phiếu trắng **nhiều hơn** người dẫn đầu thì không treo ai. Phiếu trắng bằng người dẫn đầu duy nhất vẫn treo người đó. Tổng phiếu không được vượt số người sống.
+
+Đồng hồ thảo luận có nút 2 phút, 3 phút hoặc thời gian tự chọn, tạm dừng và đặt lại. Âm báo phụ thuộc việc trình duyệt còn mở và cho phép phát âm thanh; điện thoại ở chế độ im lặng hoặc trình duyệt chạy nền có thể không phát chuông.
+
+## Luật Ma Sói nhiều người chơi thử nghiệm (chưa phải luật chính thức)
 
 Sói và biểu quyết chọn mục tiêu nhiều phiếu nhất. Hòa phiếu, phiếu trắng đứng đầu, không có lựa chọn: không loại ai. Phiếu chưa gửi khi quản trò chốt bị bỏ qua. Sói không chọn đồng đội. Tiên tri soi đúng một người mỗi đêm; kết quả chỉ người đó nhận. Nạn nhân ban đêm vẫn thực hiện vai đêm trước khi công bố sáng. Vai người chết giữ kín đến cuối ván.
 
