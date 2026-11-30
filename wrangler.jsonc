@@ -1,0 +1,7 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "boardgamewithlu",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2025-11-01",
+  "services": [{ "binding": "ROOM_API", "service": "boardgamewithlu-api" }]
+}

@@ -1,0 +1,52 @@
+{
+  "name": "boardgamewithlu",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "dev": "concurrently -k -n API,WEB \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:web": "vite --host 127.0.0.1 --strictPort",
+    "dev:api": "wrangler dev --config wrangler.api.jsonc --port 8787",
+    "preview:cloudflare": "concurrently -k -n API,PAGES \"npm:dev:api\" \"wrangler pages dev dist --port 8788\"",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "build": "npm run typecheck && vite build",
+    "check": "npm run test && npm run build",
+    "deploy:api": "wrangler deploy --config wrangler.api.jsonc",
+    "deploy:web": "npm run build && wrangler pages deploy dist --project-name boardgamewithlu --branch main",
+    "deploy": "npm run check && npm run deploy:api && npm run deploy:web",
+    "cf:create-web": "wrangler pages project create boardgamewithlu --production-branch main",
+    "cf:login": "wrangler login",
+    "cf:whoami": "wrangler whoami"
+  },
+  "dependencies": {
+    "@radix-ui/react-slot": "^1.2.3",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "dexie": "^4.0.11",
+    "lucide-react": "^0.468.0",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwind-merge": "^3.0.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261127.1",
+    "@playwright/test": "^1.56.0",
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.5.0",
+    "concurrently": "^9.1.0",
+    "sharp": "^0.34.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.0",
+    "vite-plugin-pwa": "^1.0.0",
+    "vitest": "^3.2.0",
+    "wrangler": "^4.45.0"
+  }
+}

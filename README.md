@@ -1,2 +1,142 @@
-# boardgame-hub
-hỗ trợ chơi boardgame cùng nhóm bạn
+# BoardGameWithLu
+
+PWA tiếng Việt hỗ trợ nhóm bạn chơi board game trên điện thoại. Bản đầu có Ma Sói nhiều người với quản trò, lưu ván trên server và khôi phục phiên khi mất kết nối.
+
+## Bản đã deploy
+
+- Website: **https://boardgamewithlu.pages.dev**
+- API qua website: https://boardgamewithlu.pages.dev/api/health
+- Worker: `boardgamewithlu-api`, service binding `ROOM_API`.
+- Deploy ngày **30/11/2026**. Ba kiểm thử Playwright chạy trực tiếp trên website đã qua: giao diện điện thoại/bảng điểm, 5 phiên chơi và khôi phục kết nối, PWA offline. Cài đặt và hành vi khóa màn hình trên Android/iPhone thật cần nhóm kiểm tra thêm.
+- Tài khoản Cloudflare CLI đã được xác thực trên máy triển khai. Các lần cập nhật dùng `npm.cmd run deploy`; không cần tạo lại Pages project.
+
+## Chạy trên máy
+
+Yêu cầu Node.js 22.12 trở lên, npm. Trên PowerShell có chặn script, dùng `npm.cmd` / `npx.cmd`.
+
+```powershell
+npm.cmd ci
+npm.cmd run dev
+```
+
+Mở **http://127.0.0.1:5173**. Vite chạy ở 5173; API/SQLite local ở 8787. Không cần tài khoản Cloudflare để chạy local. Mỗi người thử chơi phải dùng một browser profile hoặc phiên ẩn danh độc lập: một trình duyệt lưu một danh tính cho mỗi phòng. Mở thêm tab cùng phiên sẽ thay thế kết nối cũ.
+
+```powershell
+npm.cmd run check
+npx.cmd playwright install chromium
+npm.cmd run test:e2e
+```
+
+Kiểm tra bản production với Pages Functions, service binding và PWA offline:
+
+```powershell
+npm.cmd run build
+$env:TEST_BASE_URL = 'http://127.0.0.1:8788'
+npm.cmd run test:e2e
+Remove-Item Env:TEST_BASE_URL
+```
+
+Hoặc `npm.cmd run preview:cloudflare`, mở **http://127.0.0.1:8788**. Localhost chỉ dùng trên máy đang chạy; sau deploy, điện thoại truy cập URL HTTPS thật. Service worker chỉ bật ở bản production.
+
+## Tài khoản cần đăng ký
+
+1. **Cloudflare Free**: https://dash.cloudflare.com/sign-up. Xác minh email. Không cần mua domain, nâng Workers Paid hoặc tạo R2.
+2. **GitHub**: repository đã có remote `LuongiTzu/boardgame-hub`. GitHub không bắt buộc để deploy bằng CLI; dùng nếu muốn lưu code hoặc chạy CI.
+
+Không gửi mật khẩu/API token vào chat, không commit token vào repository. Đăng nhập CLI bằng OAuth:
+
+```powershell
+npm.cmd run cf:login
+npm.cmd run cf:whoami
+```
+
+Trình duyệt mở Cloudflare để đăng nhập và Allow. Nếu có nhiều account, chọn đúng account hoặc đặt `CLOUDFLARE_ACCOUNT_ID` trong môi trường terminal (ID không phải secret). CLI lưu xác thực ngoài repository.
+
+## Deploy lần đầu — giữ gói Free
+
+```powershell
+npm.cmd run check
+npm.cmd run deploy:api
+npm.cmd run cf:create-web
+npm.cmd run deploy:web
+```
+
+Deploy Worker `boardgamewithlu-api` trước; Pages gọi Worker qua binding `ROOM_API`. Lệnh tạo Pages chỉ chạy lần đầu. Nếu project đã tồn tại, bỏ qua bước tạo. CLI có thể yêu cầu chọn subdomain Workers khi thiết lập tài khoản mới.
+
+URL Pages dự kiến **https://boardgamewithlu.pages.dev**, phụ thuộc tên còn trống và kết quả CLI. Chỉ coi là đã publish khi deploy thành công và kiểm tra được website thật.
+
+Các lần cập nhật: `npm.cmd run deploy` (check → backend → frontend). Backend mới nên tương thích frontend cũ vì PWA có thể còn cache. Người chơi chỉ nhận lời mời cập nhật ở trang chủ, tránh reload giữa ván.
+
+Nếu tên Pages đã bị dùng, đổi `name` trong `wrangler.jsonc`, `--project-name` và tên project ở các script/workflow. Nếu đổi tên Worker, đổi cả `name` trong `wrangler.api.jsonc` lẫn `services[].service` trong `wrangler.jsonc`.
+
+### GitHub Actions (tùy chọn)
+
+Workflow `Check` kiểm tra mỗi push/PR. Workflow `Deploy Cloudflare (manual)` chỉ chạy khi bấm Run workflow. Tạo Pages/Worker lần đầu trước khi bật deploy qua GitHub.
+
+Để deploy qua GitHub, lưu `CLOUDFLARE_API_TOKEN` và `CLOUDFLARE_ACCOUNT_ID` trong GitHub Environment `production`. Token cần giới hạn đúng account với quyền sửa Workers Scripts và Cloudflare Pages; không dùng Global API Key. Hạn mức Actions phụ thuộc loại repository/tài khoản; deploy bằng CLI local không cần phút CI.
+
+## Chức năng hiện có
+
+- Giao diện responsive, manifest, icon cài đặt, cache app shell offline, cập nhật PWA có xác nhận.
+- Tạo phòng bằng nickname; quản trò đứng ngoài bộ vai. Vào bằng mã phòng 8 ký tự hoặc QR/link mời.
+- 4–20 người chơi ngoài quản trò. Vai Sói, Tiên tri, Dân làng; số Sói do quản trò chọn, ít hơn nửa số người chơi.
+- Chia vai ngẫu nhiên phía server. API chỉ trả vai của chính người chơi và đồng đội Sói; quản trò được xem tất cả. Kết thúc ván công khai vai.
+- Chu trình: Sói → Tiên tri còn sống → công bố sáng → thảo luận → biểu quyết → đêm tiếp theo.
+- Quản trò chốt lượt, tạm dừng, tiếp tục, gia hạn 60 giây. Hết giờ **không tự chuyển lượt**.
+- Tự nhận biết thắng/thua; trở lại phòng chờ để chơi ván mới.
+- Khôi phục danh tính/vai/lượt bằng phiên trên thiết bị. Mã riêng chuyển phiên sang thiết bị khác và thu hồi phiên/mã cũ.
+- Xúc xắc, chia hai đội, đồng hồ và bảng điểm trên một máy, chạy offline sau khi đã tải app.
+- Lịch sử lưu trên thiết bị khi nhận màn hình kết thúc, có xuất JSON. Chưa có đồng bộ lịch sử đa thiết bị hoặc nhập JSON.
+
+## Luật Ma Sói của phiên bản này
+
+Sói và biểu quyết chọn mục tiêu nhiều phiếu nhất. Hòa phiếu, phiếu trắng đứng đầu, không có lựa chọn: không loại ai. Phiếu chưa gửi khi quản trò chốt bị bỏ qua. Sói không chọn đồng đội. Tiên tri soi đúng một người mỗi đêm; kết quả chỉ người đó nhận. Nạn nhân ban đêm vẫn thực hiện vai đêm trước khi công bố sáng. Vai người chết giữ kín đến cuối ván.
+
+Dân thắng khi không còn Sói. Sói thắng khi số Sói sống bằng hoặc vượt số người làng sống. Chưa có Bảo vệ, Phù thủy, Thợ săn, cặp đôi, tự động quản trò, chat hoặc phó quản trò. Đây là bộ luật cơ bản có thể mở rộng trong `shared/game.ts`.
+
+## Mất kết nối và khôi phục
+
+- Trạng thái chính thức nằm trong SQLite-backed Durable Object, không phụ thuộc trình duyệt quản trò. Mỗi phòng là một Durable Object.
+- Heartbeat mỗi 15 giây. Đóng socket hoặc heartbeat quá 45 giây → đánh dấu mất kết nối. Phát hiện không tức thời trong mọi tình huống mạng.
+- Quản trò mất kết nối → đóng băng tiến trình và giờ còn lại; vào lại → bấm Tiếp tục. Không tự trao quyền quản trò cho người chơi vì sẽ lộ vai.
+- Người chơi mất kết nối → giữ chỗ và lựa chọn đã xác nhận. Quản trò quyết định chờ/gia hạn/chốt. Hành động lượt cũ bị từ chối.
+- Mỗi thao tác có ID, lưu pending trên thiết bị và chống gửi trùng trên server. Reconnect nhận snapshot riêng, không dùng trạng thái cũ trên máy làm căn cứ.
+- Session token/recovery key 256-bit được tạo ở server, chỉ lưu hash ở backend. Thiết bị lưu token trong IndexedDB. WebSocket dùng vé ngắn hạn một lần, không đưa session token vào URL.
+- Mã khôi phục có thể lấy lại cả quyền quản trò. Sau khi dùng mã, phải lưu mã mới. Nếu mất cả phiên lẫn mã, bản đầu **không có cách lấy lại danh tính bằng nickname**; cần tạo phòng mới.
+- Phòng tự xóa sau 30 ngày không có tạo/join/khôi phục/thao tác hợp lệ. Heartbeat không gia hạn. Xuất lịch sử nếu cần lưu lâu dài.
+
+## Kiến trúc
+
+```text
+React PWA (Cloudflare Pages)
+  ├─ IndexedDB: session, pending command, bảng điểm, lịch sử trên máy
+  └─ /api/* → Pages Function → service binding ROOM_API
+                                  └─ Worker → Durable Object theo mã phòng
+                                                └─ SQLite storage
+```
+
+- `wrangler.jsonc`: Pages, output `dist`, binding đến backend.
+- `wrangler.api.jsonc`: Worker, SQLite Durable Object migration, rate limit.
+- `functions/api/[[path]].ts`: proxy cùng origin; frontend không cần API URL hoặc secret `VITE_*`.
+- `shared/game.ts`: luật, chuyển lượt và lọc dữ liệu theo vai.
+- `worker/index.ts`: phiên, phòng, storage, heartbeat, WebSocket, rate limit, hết hạn.
+- `src/hooks/use-room.ts`: reconnect, đồng bộ, hàng đợi thao tác.
+- `src/App.tsx`: trang chủ, phòng chơi, tiện ích và lịch sử.
+
+## Chi phí và giới hạn
+
+Giữ **Workers Free** và **Pages Free**, dùng domain được cấp. Free có quota; không cam kết hoạt động không giới hạn. API đi qua Pages Functions, Workers và Durable Objects nên cần theo dõi từng quota. Dùng WebSocket Hibernation, không broadcast đồng hồ mỗi giây. Tạo/join/khôi phục/vé kết nối bị giới hạn 120/phút/IP để nhóm dùng cùng Wi-Fi vẫn vào được phòng.
+
+Nguồn: [Pages](https://developers.cloudflare.com/pages/functions/pricing/), [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/), [WebSocket Hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/).
+
+## Kiểm tra sau deploy
+
+1. Mở `/api/health`, phải nhận `ok: true`.
+2. Tạo phòng, mời ít nhất 4 người bằng thiết bị/profile khác nhau.
+3. Chia vai; người chơi không thấy vai người khác, quản trò thấy đủ.
+4. Đóng tab quản trò, xác nhận ván dừng; mở lại và bấm Tiếp tục.
+5. Ngắt mạng người chơi, chuyển giai đoạn, kết nối lại, kiểm tra lượt hiện tại.
+6. Khôi phục trên profile khác; phiên cũ phải hết hiệu lực.
+7. Cài PWA trên Android/iPhone, thử offline phần Tiện ích. Cài đặt/khóa màn hình cần kiểm tra trên điện thoại thật; Chromium desktop không thay thế bước này.
+
+Pages trả 503: kiểm tra binding `ROOM_API` trỏ đúng Worker đã deploy rồi deploy lại Pages. Không vào được phòng: kiểm tra mạng, mã phòng, phiên/mã khôi phục và quota Free. Không xóa `.wrangler/state` nếu cần giữ phòng local; dữ liệu local không được upload khi deploy.
