@@ -20,7 +20,7 @@ export default defineConfig({
         { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     },
-    workbox: { navigateFallbackDenylist: [/^\/api\//], globPatterns: ['**/*.{js,css,html,svg,png,woff2}'], cleanupOutdatedCaches: true },
+    workbox: { navigateFallbackDenylist: [/^\/api\//], globPatterns: ['**/*.{js,css,html,svg,png,webp,woff2}'], globIgnores: ['**/role-atlas.png'], cleanupOutdatedCaches: true },
   })],
   server: { proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } } },
 });
