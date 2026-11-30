@@ -3,26 +3,14 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { CircleHelp, Copy, Dice5, Download, Eye, EyeOff, History, Home, LoaderCircle, LockKeyhole, LogOut, Minus, Moon, Pause, Play, Plus, Radio, RotateCcw, Shield, Skull, Sparkles, Sun, Timer, Users, WifiOff, X } from 'lucide-react';
 import { Button } from './components/ui/button';
+import { GameHub } from './components/GameHub';
+import { gameById, type GameDefinition } from '../shared/catalog';
 import { db, type HistoryItem, type LocalScore, type Session } from './lib/db';
 import { api } from './lib/api';
 import { useRoom } from './hooks/use-room';
 import { roleNames, type RoomView } from '../shared/game';
 
 type InstallEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
-function WolfArt() {
-  return <svg className="wolf-art" viewBox="0 0 480 350" role="img" aria-label="Sói dưới ánh trăng giữa rừng thông">
-    <defs><radialGradient id="moon"><stop stopColor="#f6dfb7"/><stop offset="1" stopColor="#d5ac72"/></radialGradient><linearGradient id="forest" x2="0" y2="1"><stop stopColor="#33443b"/><stop offset="1" stopColor="#1c2924"/></linearGradient></defs>
-    <circle cx="310" cy="112" r="76" fill="url(#moon)"/>
-    <g fill="#d9c498" opacity=".55"><circle cx="140" cy="45" r="2"/><circle cx="410" cy="70" r="2"/><circle cx="210" cy="88" r="1.5"/><circle cx="440" cy="150" r="1.5"/></g>
-    <path fill="url(#forest)" d="M0 350V260l47-100-14 8 30-73 32 73-14-8 42 88 24-51-10 4 25-64 30 64-12-4 35 78 50-114-17 9 37-90 38 90-16-9 40 92 34-70-10 5 23-57 26 57-11-5 49 106v56z"/>
-    <path fill="#111c18" d="M0 350v-48l90-36 109 23 69-24 82 24 130-19v80z"/>
-    <path fill="#a4b5a2" d="m237 285 13-53-9-44 19-23 5-37 18 16 15-5 21-26 4 40 22 25-20 7-12 35 17 59-25 7-14-49-9 48z"/>
-    <path fill="#7c9381" d="m283 144 4 40-13 44 8 57-45 0 13-53-9-44 19-23 5-37z"/>
-    <path fill="#d8d1ac" d="m288 187 25 33-13 29-15-34-11 13z"/>
-    <path fill="#14231c" d="m303 164 11-3-6 7zM334 173l11 5-13 4z"/>
-    <path stroke="#3b5144" strokeWidth="2" d="m52 306 8-18m348 30 14-22m-252 28-6-18"/>
-  </svg>;
-}
 function Notice({ children, kind = 'warning' }: { children: ReactNode; kind?: 'warning' | 'success' }) { return <div className={`notice ${kind}`} role="status">{children}</div>; }
 async function copy(text: string, success: (value: string) => void) {
   try { await navigator.clipboard.writeText(text); success('Đã sao chép.'); }
@@ -30,6 +18,7 @@ async function copy(text: string, success: (value: string) => void) {
 }
 export function App() {
   const [tab, setTab] = useState<'home' | 'tools' | 'history'>('home');
+  const [hubKey, setHubKey] = useState(0);
   const [session, setSession] = useState<Session>(); const [saved, setSaved] = useState<Session[]>([]);
   const [install, setInstall] = useState<InstallEvent>(); const [installHelp, setInstallHelp] = useState(false);
   const [storageError, setStorageError] = useState('');
@@ -46,9 +35,9 @@ export function App() {
   }, []);
   const enter = async (value: Session) => {
     await db.sessions.put(value); setSession(value); void refreshSaved();
-    history.replaceState(null, '', `/?room=${value.code}`);
+    history.replaceState(null, '', `/?game=${value.gameId ?? 'werewolf'}&mode=multiplayer&room=${value.code}`);
   };
-  const leave = () => { setSession(undefined); history.replaceState(null, '', '/'); void refreshSaved(); };
+  const leave = () => { setSession(undefined); setTab('home'); history.replaceState(null, '', '/'); setHubKey(key => key + 1); void refreshSaved(); };
   return <div className="app-shell">
     <header className="site-header"><button className="brand" onClick={() => { if (!session || confirm('Về trang chủ? Phiên được giữ để bạn vào lại. Nếu bạn là quản trò, ván sẽ tạm dừng.')) leave(); }} aria-label="BoardGameWithLu - Trang chủ"><span className="brand-icon"><Dice5 size={23}/></span><span>BoardGame<span className="brand-light">WithLu</span><small>HẸN NHAU VÀO VÁN</small></span></button><span className="header-note"><span className="tiny-dot"/> Góc chơi của tụi mình</span><Button variant="ghost" size="sm" onClick={async () => { if (install) { await install.prompt(); if ((await install.userChoice).outcome === 'accepted') setInstall(undefined); } else setInstallHelp(!installHelp); }}><Download size={17}/><span>Cài ứng dụng</span></Button></header>
     {installHelp && <div className="top-notice"><Notice>Android: mở menu trình duyệt → Cài đặt ứng dụng. iPhone: Safari → Chia sẻ → Thêm vào Màn hình chính. Chế độ phòng online cần kết nối mạng.</Notice></div>}
@@ -57,17 +46,15 @@ export function App() {
     {session ? <Room key={`${session.code}:${session.token}`} session={session} leave={leave}/> : <>
       <nav className="navigation" aria-label="Điều hướng chính">{[{ id: 'home', label: 'Bàn chơi', icon: Home }, { id: 'tools', label: 'Tiện ích', icon: Dice5 }, { id: 'history', label: 'Lịch sử', icon: History }].map(({ id, label, icon: Icon }) => <button key={id} aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'selected' : ''} onClick={() => setTab(id as typeof tab)}><Icon size={17}/>{label}</button>)}</nav>
       <main className="main-content">{tab === 'home' ? <>
-        <div className="intro"><div><p className="eyebrow">TỐI NAY, CHƠI GÌ?</p><h1>Một chỗ hẹn.<br/><span>Nhiều cuộc vui.</span></h1><p>Rủ hội bạn vào phòng, chọn vai và bắt đầu.<br className="desktop-only"/> Những ván hay luôn bắt đầu từ một nhóm bạn.</p></div><div className="intro-note"><span>✦</span><p>Điện thoại sẵn sàng.<br/>Bạn bè đủ mặt.<br/><b>Vào ván thôi!</b></p></div></div>
-        <div className="home-grid"><section className="game-feature"><div className="game-art"><div className="game-tags"><span className="tag tag-light">SẴN SÀNG CHƠI</span><span className="tag">GAME ĐẦU TIÊN</span></div><WolfArt/><span className="art-caption">KHI MÀN ĐÊM BUÔNG XUỐNG…</span></div><div className="game-description"><div><h2>Ma Sói</h2><p>Ai là người bạn có thể tin tưởng?</p></div><Moon className="feature-moon" size={29}/><div className="game-meta"><span><Users size={16}/> 4–20 người + quản trò</span><span><Timer size={16}/> 20–45 phút</span></div><div className="feature-rule"><Shield size={18}/><p>Vai riêng tư, lượt rõ ràng.<br/><span>Lỡ thoát? Vào lại, tiếp tục cuộc vui.</span></p></div></div></section>
-        <Entry onEnter={enter}/></div>
-        {saved.length > 0 && <section className="resume-section"><div className="section-title"><h2>Phòng của bạn</h2><span>Lưu trên thiết bị này</span></div><div className="saved-rooms">{saved.slice(0, 4).map(s => <div className="saved-room" key={s.code}><span className="small-moon"><Moon size={20}/></span><div><b>{s.name}</b><small>Ma Sói · {s.code}</small></div><Button size="sm" variant="secondary" onClick={() => void enter(s)}>Tiếp tục</Button><button className="icon-plain" aria-label={`Quên phiên ${s.code}`} onClick={() => { if (confirm('Chỉ xóa phiên trên thiết bị này. Hãy giữ mã khôi phục nếu muốn vào lại.')) void db.sessions.delete(s.code).then(refreshSaved); }}><X size={16}/></button></div>)}</div></section>}
+        <GameHub key={hubKey} renderOnline={game => <Entry game={game} onEnter={enter}/>}/>
+        {saved.length > 0 && <section className="resume-section"><div className="section-title"><h2>Phòng của bạn</h2><span>Lưu trên thiết bị này</span></div><div className="saved-rooms">{saved.slice(0, 4).map(s => <div className="saved-room" key={s.code}><span className="small-moon"><Moon size={20}/></span><div><b>{s.name}</b><small>{gameById(s.gameId ?? 'werewolf')?.name} · {s.code}</small></div><Button size="sm" variant="secondary" onClick={() => void enter(s)}>Tiếp tục</Button><button className="icon-plain" aria-label={`Quên phiên ${s.code}`} onClick={() => { if (confirm('Chỉ xóa phiên trên thiết bị này. Hãy giữ mã khôi phục nếu muốn vào lại.')) void db.sessions.delete(s.code).then(refreshSaved); }}><X size={16}/></button></div>)}</div></section>}
         <div className="bottom-features"><div><Users/><b>Vào phòng thật nhanh</b><p>Nickname và một đường link là đủ.</p></div><div><LockKeyhole/><b>Bí mật của riêng bạn</b><p>Mỗi người nhận đúng vai của mình.</p></div><div><Dice5/><b>Tiện ích bỏ túi</b><p>Xúc xắc, chia đội, bảng điểm offline.</p></div></div>
       </> : tab === 'tools' ? <Tools/> : <LocalHistory/>}</main><footer>Made for good company.<span>BoardGameWithLu · phiên bản đầu</span></footer>
     </>}
   </div>;
 }
 
-function Entry({ onEnter }: { onEnter(session: Session): Promise<void> }) {
+function Entry({ game, onEnter }: { game: GameDefinition; onEnter(session: Session): Promise<void> }) {
   const [mode, setMode] = useState<'create' | 'join' | 'recover'>(new URLSearchParams(location.search).has('room') ? 'join' : 'create');
   const [name, setName] = useState(''); const [code, setCode] = useState(new URLSearchParams(location.search).get('room') ?? '');
   const [recovery, setRecovery] = useState(''); const [busy, setBusy] = useState(false); const [error, setError] = useState('');
@@ -76,15 +63,15 @@ function Entry({ onEnter }: { onEnter(session: Session): Promise<void> }) {
     try {
       const roomCode = code.trim().toUpperCase();
       if (mode !== 'create' && !/^[A-Z2-9]{8}$/.test(roomCode)) throw new Error('Mã phòng gồm 8 chữ cái hoặc số.');
-      const result = await api<Omit<Session, 'name' | 'savedAt'>>(mode === 'create' ? '/rooms' : `/rooms/${roomCode}/${mode}`, { data: mode === 'recover' ? { recovery: recovery.trim() } : { name: name.trim() } });
+      const result = await api<Omit<Session, 'name' | 'savedAt'>>(mode === 'create' ? '/rooms' : `/rooms/${roomCode}/${mode}`, { data: mode === 'recover' ? { recovery: recovery.trim() } : { name: name.trim(), gameId: game.id, mode: 'multiplayer' } });
       await onEnter({ ...result, name: mode === 'recover' ? 'Phiên đã khôi phục' : name.trim(), savedAt: Date.now() });
     } catch (e) { setError(e instanceof Error ? e.message : 'Không kết nối được. Hãy thử lại.'); }
     finally { setBusy(false); }
   };
   return <section className="entry-card"><div className="section-kicker"><span className="tiny-dot"/> CÙNG NHAU CHƠI</div><h2>{mode === 'recover' ? 'Lấy lại chỗ của bạn' : 'Hội bạn đang chờ.'}</h2><p>{mode === 'recover' ? 'Dùng mã riêng đã lưu khi tham gia phòng.' : 'Bạn làm quản trò, hay nhập hội tối nay?'}</p><div className="segmented"><button className={mode === 'create' ? 'active' : ''} onClick={() => { setMode('create'); setError(''); }}>Tạo phòng</button><button className={mode === 'join' ? 'active' : ''} onClick={() => { setMode('join'); setError(''); }}>Tham gia</button></div>
     <form onSubmit={submit}>{mode !== 'recover' && <label>Tên của bạn<input required minLength={2} maxLength={24} autoComplete="nickname" value={name} onChange={e => setName(e.target.value)} placeholder="Ví dụ: Lu"/></label>}{mode !== 'create' && <label>Mã phòng<input required maxLength={8} autoCapitalize="characters" spellCheck={false} value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="8 ký tự trên lời mời" className="code-input"/></label>}{mode === 'recover' && <label>Mã khôi phục riêng<input required type="password" autoComplete="off" value={recovery} onChange={e => setRecovery(e.target.value)} placeholder="Dán mã bí mật của bạn"/></label>}
-      {mode === 'create' && <div className="create-info"><Moon size={20}/><div><b>Phòng Ma Sói</b><small>Bạn là quản trò · Bạn bè nhận vai riêng</small></div><span className="tag">MIỄN PHÍ</span></div>}
-      {error && <Notice>{error}</Notice>}<Button className="full-width" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18}/> : mode === 'create' ? <Plus size={19}/> : <Users size={19}/>} {mode === 'create' ? 'Tạo phòng Ma Sói' : mode === 'join' ? 'Vào phòng' : 'Khôi phục phiên'}</Button>
+      {mode === 'create' && <div className="create-info"><Moon size={20}/><div><b>Phòng {game.name}</b><small>Bạn là quản trò · Bạn bè nhận vai riêng</small></div><span className="tag">MIỄN PHÍ</span></div>}
+      {error && <Notice>{error}</Notice>}<Button className="full-width" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18}/> : mode === 'create' ? <Plus size={19}/> : <Users size={19}/>} {mode === 'create' ? `Tạo phòng ${game.name}` : mode === 'join' ? 'Vào phòng' : 'Khôi phục phiên'}</Button>
     </form><p className="entry-foot"><LockKeyhole size={14}/> Không cần đăng ký tài khoản</p><button className="text-button" onClick={() => { setMode(mode === 'recover' ? 'join' : 'recover'); setError(''); }}>{mode === 'recover' ? 'Quay lại tham gia phòng' : 'Đổi máy hoặc mất phiên? Khôi phục chỗ của bạn'}</button>
   </section>;
 }
@@ -100,7 +87,7 @@ function Room({ session, leave }: { session: Session; leave(): void }) {
   useEffect(() => { if (room) setOffset(room.serverTime - Date.now()); }, [room?.serverTime]);
   const seconds = room ? Math.max(0, Math.ceil((room.paused ? room.remainingMs : (room.deadline ?? now + offset) - (now + offset)) / 1000)) : 0;
   const blocked = busy || status !== 'online'; const active = room && !['lobby', 'ended'].includes(room.phase);
-  const link = `${location.origin}/?room=${session.code}`;
+  const link = `${location.origin}/?game=${session.gameId ?? 'werewolf'}&mode=multiplayer&room=${session.code}`;
   const statusLabel = { online: 'Đã kết nối', connecting: 'Đang kết nối…', offline: 'Đang kết nối lại…', invalid: 'Phiên không hợp lệ', elsewhere: 'Đang mở ở tab khác' }[status];
   return <main className="main-content room-main"><div className="room-heading"><div><p className="eyebrow">BÀN CHƠI CỦA TỤI MÌNH</p><h1>Ma Sói <span className="room-code">#{session.code}</span></h1></div><Button variant="ghost" size="sm" onClick={() => { if (!active || confirm('Rời màn hình phòng? Bạn có thể vào lại bằng phiên đã lưu. Nếu là quản trò, ván sẽ tạm dừng.')) leave(); }}><LogOut size={17}/> Trang chủ</Button></div>
     <div className="room-toolbar"><span className={`connection ${status === 'online' ? 'connected' : ''}`}>{status === 'online' ? <Radio size={16}/> : <WifiOff size={16}/>} {statusLabel}</span><div><Button variant="ghost" size="sm" onClick={() => void copy(link, setToast)}><Copy size={16}/> Link mời</Button><Button variant="secondary" size="sm" onClick={() => setShowQR(!showQR)}>Mã QR</Button></div></div>

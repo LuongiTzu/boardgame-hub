@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { applyCommand, newGame, pauseGame, viewFor, type Command, type Game } from '../shared/game';
+import { onlineSelection } from '../shared/catalog';
 
 interface Env {
   ROOMS: DurableObjectNamespace<GameRoom>;
@@ -56,9 +57,10 @@ export default {
       }
       if (url.pathname === '/api/rooms' && request.method === 'POST') {
         const input = await body(request); const name = nickname(input.name);
+        const selection = onlineSelection(input);
         const roomCode = code();
         return env.ROOMS.get(env.ROOMS.idFromName(roomCode)).fetch(new Request(`${url.origin}/internal/create`, {
-          method: 'POST', body: JSON.stringify({ name, code: roomCode }),
+          method: 'POST', body: JSON.stringify({ name, code: roomCode, ...selection }),
         }));
       }
       const match = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{8})(?:\/(join|recover|ticket|ws|command))?$/);
@@ -135,7 +137,7 @@ export class GameRoom extends DurableObject<Env> {
   private async credentials(playerId: string) {
     const token = secret(); const recovery = secret();
     this.data!.credentials[playerId] = { tokenHash: await hash(token), recoveryHash: await hash(recovery) };
-    return { code: this.data!.game.code, playerId, token, recovery };
+    return { code: this.data!.game.code, playerId, token, recovery, gameId: 'werewolf', mode: 'multiplayer' };
   }
   async fetch(request: Request): Promise<Response> {
     // Serialize mutations (including hashing/IO) so concurrent joins and actions cannot overwrite state.

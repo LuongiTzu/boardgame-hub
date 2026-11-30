@@ -40,6 +40,8 @@ test('five devices: private roles, moderator pause, wolf resume, stale turn and 
   };
   try {
     const host = await makePage(); await host.goto('/');
+    await host.getByRole('button', { name: 'Chọn Ma Sói', exact: true }).click();
+    await host.getByRole('button', { name: 'Chọn chế độ nhiều người chơi', exact: true }).click();
     await host.getByLabel('Tên của bạn').fill('Quản trò Lu');
     await host.getByRole('button', { name: 'Tạo phòng Ma Sói' }).click();
     await expect(host.getByText('Đã kết nối', { exact: true })).toBeVisible();

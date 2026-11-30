@@ -1,13 +1,26 @@
 # BoardGameWithLu
 
-PWA tiếng Việt hỗ trợ nhóm bạn chơi board game trên điện thoại. Bản đầu có Ma Sói nhiều người với quản trò, lưu ván trên server và khôi phục phiên khi mất kết nối.
+PWA tiếng Việt hỗ trợ nhiều board game trên điện thoại. Luồng chính: **chọn game → chọn chế độ → chuẩn bị/tham gia**. Hiện có Ma Sói và Kẻ gián điệp trong thư viện; luật chính thức từng game sẽ được chủ dự án cung cấp sau.
+
+## Game và chế độ
+
+| Game | Chế độ quản trò | Chế độ nhiều người chơi |
+| --- | --- | --- |
+| Ma Sói | Chuẩn bị danh sách/ghi chú trên một máy; điều hành theo luật riêng sẽ bổ sung sau | Giữ bản thử nghiệm có sẵn: phòng, vai, lượt, reconnect |
+| Kẻ gián điệp | Chuẩn bị danh sách/ghi chú trên một máy; chưa chia vai/tính kết quả | Màn hình chờ tính năng; chưa tạo phòng hoặc chạy luật |
+
+**Chế độ quản trò:** một người dùng ứng dụng, điều hành nhóm trực tiếp bằng lời. Bản chuẩn bị lưu riêng theo `gameId` trong IndexedDB, dùng được offline sau khi tải PWA. Không tạo phòng online hoặc yêu cầu bạn bè dùng điện thoại.
+
+**Chế độ nhiều người chơi:** vẫn có quản trò; người chơi vào phòng trên máy riêng. Một số thông tin riêng và thông báo lượt hiển thị trên màn hình người chơi. Phạm vi tự động hóa và luật cần được chốt riêng cho từng game; hệ thống không tự thay quản trò.
+
+Danh mục nằm ở `shared/catalog.ts`; luật thử nghiệm Ma Sói tách ở `shared/games/werewolf.ts`. Kẻ gián điệp chưa có engine; API từ chối yêu cầu tạo phòng game chưa sẵn sàng, không chuyển nhầm sang Ma Sói. Link phòng cũ `/?room=...`, phiên cũ và dữ liệu IndexedDB v1 được giữ tương thích.
 
 ## Bản đã deploy
 
 - Website: **https://boardgamewithlu.pages.dev**
 - API qua website: https://boardgamewithlu.pages.dev/api/health
 - Worker: `boardgamewithlu-api`, service binding `ROOM_API`.
-- Deploy ngày **30/11/2026**. Ba kiểm thử Playwright chạy trực tiếp trên website đã qua: giao diện điện thoại/bảng điểm, 5 phiên chơi và khôi phục kết nối, PWA offline. Cài đặt và hành vi khóa màn hình trên Android/iPhone thật cần nhóm kiểm tra thêm.
+- Deploy đầu tiên ngày **30/11/2026**. Kiểm thử bao gồm giao diện điện thoại/bảng điểm, 5 phiên chơi và khôi phục kết nối, PWA offline, chọn game/chế độ, tách bản chuẩn bị và nâng cấp dữ liệu cũ. Cài đặt và hành vi khóa màn hình trên Android/iPhone thật cần nhóm kiểm tra thêm.
 - Tài khoản Cloudflare CLI đã được xác thực trên máy triển khai. Các lần cập nhật dùng `npm.cmd run deploy`; không cần tạo lại Pages project.
 
 ## Chạy trên máy
@@ -88,11 +101,11 @@ Workflow `Check` kiểm tra mỗi push/PR. Workflow `Deploy Cloudflare (manual)`
 - Xúc xắc, chia hai đội, đồng hồ và bảng điểm trên một máy, chạy offline sau khi đã tải app.
 - Lịch sử lưu trên thiết bị khi nhận màn hình kết thúc, có xuất JSON. Chưa có đồng bộ lịch sử đa thiết bị hoặc nhập JSON.
 
-## Luật Ma Sói của phiên bản này
+## Luật Ma Sói thử nghiệm hiện có (chưa phải luật chính thức)
 
 Sói và biểu quyết chọn mục tiêu nhiều phiếu nhất. Hòa phiếu, phiếu trắng đứng đầu, không có lựa chọn: không loại ai. Phiếu chưa gửi khi quản trò chốt bị bỏ qua. Sói không chọn đồng đội. Tiên tri soi đúng một người mỗi đêm; kết quả chỉ người đó nhận. Nạn nhân ban đêm vẫn thực hiện vai đêm trước khi công bố sáng. Vai người chết giữ kín đến cuối ván.
 
-Dân thắng khi không còn Sói. Sói thắng khi số Sói sống bằng hoặc vượt số người làng sống. Chưa có Bảo vệ, Phù thủy, Thợ săn, cặp đôi, tự động quản trò, chat hoặc phó quản trò. Đây là bộ luật cơ bản có thể mở rộng trong `shared/game.ts`.
+Dân thắng khi không còn Sói. Sói thắng khi số Sói sống bằng hoặc vượt số người làng sống. Chưa có Bảo vệ, Phù thủy, Thợ săn, cặp đôi, tự động quản trò, chat hoặc phó quản trò. Đây là bộ luật thử nghiệm hiện có trong `shared/games/werewolf.ts`, chờ thay đổi theo mô tả của chủ dự án.
 
 ## Mất kết nối và khôi phục
 
@@ -118,7 +131,10 @@ React PWA (Cloudflare Pages)
 - `wrangler.jsonc`: Pages, output `dist`, binding đến backend.
 - `wrangler.api.jsonc`: Worker, SQLite Durable Object migration, rate limit.
 - `functions/api/[[path]].ts`: proxy cùng origin; frontend không cần API URL hoặc secret `VITE_*`.
-- `shared/game.ts`: luật, chuyển lượt và lọc dữ liệu theo vai.
+- `shared/catalog.ts`: danh mục game/chế độ, trạng thái sẵn sàng và kiểm tra lựa chọn tạo phòng.
+- `shared/games/werewolf.ts`: luật, chuyển lượt và lọc dữ liệu theo vai của bản Ma Sói thử nghiệm.
+- `shared/game.ts`: re-export tương thích cho bản Ma Sói cũ.
+- `src/components/GameHub.tsx`: thư viện, chọn chế độ, chuẩn bị cho quản trò trên một máy.
 - `worker/index.ts`: phiên, phòng, storage, heartbeat, WebSocket, rate limit, hết hạn.
 - `src/hooks/use-room.ts`: reconnect, đồng bộ, hàng đợi thao tác.
 - `src/App.tsx`: trang chủ, phòng chơi, tiện ích và lịch sử.
@@ -132,7 +148,7 @@ Nguồn: [Pages](https://developers.cloudflare.com/pages/functions/pricing/), [D
 ## Kiểm tra sau deploy
 
 1. Mở `/api/health`, phải nhận `ok: true`.
-2. Tạo phòng, mời ít nhất 4 người bằng thiết bị/profile khác nhau.
+2. Chọn Ma Sói → Chế độ nhiều người chơi → Tạo phòng, mời ít nhất 4 người bằng thiết bị/profile khác nhau.
 3. Chia vai; người chơi không thấy vai người khác, quản trò thấy đủ.
 4. Đóng tab quản trò, xác nhận ván dừng; mở lại và bấm Tiếp tục.
 5. Ngắt mạng người chơi, chuyển giai đoạn, kết nối lại, kiểm tra lượt hiện tại.
