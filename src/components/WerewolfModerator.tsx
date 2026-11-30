@@ -213,6 +213,24 @@ export function WerewolfModerator() {
   const actingIds = game && turn === 'wolf' ? game.players.filter(player => player.alive && faction(game, player) === 'wolf').map(player => player.id) : game?.players.filter(player => player.role === turn).map(player => player.id) ?? [];
   const blocked = game?.stage === 'night' && actingIds.length > 0 && actingIds.every(id => game.blocked === id);
   const choiceCount = game && turn ? targetCount(game, turn, kind) : 1;
+  const selectTarget = (id: string) => {
+    if (!game || turn !== 'seer') {
+      setSelected(current => toggleId(current, id, choiceCount));
+      return;
+    }
+    const target = game.players.find(player => player.id === id);
+    if (!target) return;
+    act(() => {
+      const input = { targets: [id] };
+      const next = combined ? firstNightStep(game, selectedActors, input) : nextSlot(nightAction(game, input));
+      next.seerReveal = { name: target.name, wolf: faction(game, target, true) === 'wolf' };
+      return next;
+    });
+  };
+  const revealDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (game?.seerReveal && !revealDialog.current?.open) revealDialog.current?.showModal();
+  }, [game?.seerReveal]);
   const timerLeft = game?.timer.deadline ? Math.max(0, game.timer.deadline - tick) : game?.timer.remaining ?? 0;
   const totalRoles = Object.values(counts).reduce((total, amount) => total + amount, 0);
   const firstActionAvailable = !!turn && firstNightActionRoles.includes(turn);
@@ -240,6 +258,12 @@ export function WerewolfModerator() {
   };
 
   return <div className={`mod-shell mod-flat ${isNight ? "mod-night" : publicPhase ? "mod-day" : "mod-setup"}`}>
+    {game?.seerReveal && <dialog ref={revealDialog} className="seer-reveal" aria-labelledby="seer-verdict" aria-describedby="seer-target" onCancel={event => event.preventDefault()}>
+      <p className="eyebrow">TIÊN TRI</p>
+      <p id="seer-target">{game.seerReveal.name}</p>
+      <h2 id="seer-verdict">{game.seerReveal.wolf ? 'Đây là Sói' : 'Đây không phải Sói'}</h2>
+      <Button autoFocus onClick={() => update({...game, seerReveal: undefined}, false)}>Đã xem · Tiếp tục</Button>
+    </dialog>}
     <div className="mod-heading" ref={turnAnchor} tabIndex={-1}><div><p className="eyebrow">MA SÓI · CHỈ QUẢN TRÒ</p><h2>{game ? game.stage === 'ended' ? 'Ván đã kết thúc' : game.stage === 'assign' ? game.firstNightCombined ? 'Đêm 1 · Ghi vai & dùng kỹ năng' : 'Đêm 1 · Ghi nhận vai' : game.stage === 'night' ? `Đêm ${game.day} · Gọi vai` : `Ngày ${game.day} · ${game.stage === 'vote' ? 'Treo cổ' : 'Thảo luận'}` : step === 'count' ? 'Chuẩn bị ván Ma Sói' : step === 'roles' ? 'Chọn bộ vai' : 'Nhập tên người chơi'}</h2></div><span className="mod-save">{status}</span></div>
     {error && <div className="notice" role="alert">{error}</div>}
     {!game && <div className="moderator-setup"><section className="panel"><div className="mod-steps"><span className={step === 'count' ? 'active' : ''}>Số người</span><span className={step === 'roles' ? 'active' : ''}>Bộ vai</span><span className={step === 'names' ? 'active' : ''}>Tên người chơi</span></div>
@@ -259,17 +283,17 @@ export function WerewolfModerator() {
     </section><aside className="panel"><h3><Shield size={18} /> Cách chơi</h3><p>Một mình quản trò dùng web. Người chơi nhận thẻ ngoài đời; hệ thống giúp quản trò nhớ vai, lượt, kỹ năng và thắng thua.</p><p>Ván được lưu sau mỗi bước trên thiết bị này. Không cần tạo phòng online.</p></aside></div>}
     {game && <div className="moderator-setup"><section className={turn && (game.stage === 'assign' || game.stage === 'night') ? 'panel mod-turn-card' : 'panel'} style={turn && (game.stage === 'assign' || game.stage === 'night') ? roleThemeStyle(turn) : undefined}>
       {game.stage === 'ended' ? <><div className="mod-winner">🏆 {game.winner} chiến thắng</div><p>Ván đã được lưu trên thiết bị. Bạn có thể xem lại danh sách vai và diễn biến.</p><Button onClick={() => void resetGame()}><RotateCcw size={17} /> Ván mới</Button></>
-      : game.stage === 'assign' || game.stage === 'night' ? <><div className="role-turn-hero" style={{backgroundImage:`url(/art/roles/${turn}.webp)`}}><div className="role-turn-identity"><RoleMark role={turn!} size={32} large /><div><span className="role-turn-faction">{factionLabel[roleFaction(turn!)]} · Lượt {turnPosition}/{nightRoles.length}</span><h3>{roleLabel[turn!]}</h3></div></div><img className="role-illustration" src={`/art/roles/${turn}.webp`} alt="" /></div><p className="role-turn-tip"><strong>{actionLabel}</strong> · {roleTip[turn!]}</p>
+      : game.stage === 'assign' || game.stage === 'night' ? <><div className="role-turn-hero" ><div className="role-turn-identity"><RoleMark role={turn!} size={32} large /><div><span className="role-turn-faction">{factionLabel[roleFaction(turn!)]} · Lượt {turnPosition}/{nightRoles.length}</span><h3>{roleLabel[turn!]}</h3></div></div><img className="role-illustration" src={`/art/roles/${turn}.webp`} alt="" /></div><p className="role-turn-tip"><strong>{actionLabel}</strong> · {roleTip[turn!]}</p>
         {combined ? <><div className="mod-step-block"><div className="mod-step-title"><span>1</span><div><strong>Ghi người giữ vai</strong><small>Chọn đúng {game.counts[turn!]} người cầm thẻ {roleLabel[turn!]}.</small></div></div><TargetGrid players={actors} selected={selectedActors} max={game.counts[turn!]} onToggle={id => { setSelectedActors(current => toggleId(current, id, game.counts[turn!])); setSelected([]); }} /></div>
           <div className="mod-step-block mod-action-block" ref={actionAnchor} data-action={actionLabel}><div className="mod-step-title"><span>2</span><div><strong>{firstActionAvailable ? actionLabel : 'Xác nhận và gọi tiếp'}</strong><small>{firstActionAvailable ? `Chọn người để ${actionLabel.toLocaleLowerCase('vi')}.` : 'Vai này chưa dùng kỹ năng trong đêm đầu.'}</small></div></div>
-            {firstActionAvailable && (selectedActors.length === game.counts[turn!] ? <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={id => setSelected(current => toggleId(current, id, choiceCount))} showRole />}</> : <p className="small-note mod-step-wait">Chọn người giữ vai ở bước 1 để mở lựa chọn kỹ năng.</p>)}
+            {firstActionAvailable && (selectedActors.length === game.counts[turn!] ? <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={selectTarget} showRole />}</> : <p className="small-note mod-step-wait">Chọn người giữ vai ở bước 1 để mở lựa chọn kỹ năng.</p>)}
           </div>
           <div className="mod-actions">{firstActionAvailable && !firstActionRequired && <Button variant="secondary" disabled={selectedActors.length !== game.counts[turn!]} onClick={() => act(() => firstNightStep(game, selectedActors))}>Bỏ qua kỹ năng</Button>}
-            <Button disabled={selectedActors.length !== game.counts[turn!] || (firstActionAvailable && (selected.length !== choiceCount || (turn === 'witch' && kind === 'save' && !game.wolfTarget)))} onClick={() => act(() => firstNightStep(game, selectedActors, firstActionAvailable ? { targets: selected, kind: turn === 'witch' ? kind : undefined } : undefined))}>{firstActionAvailable ? `Xác nhận ${actionLabel}` : 'Ghi vai & gọi tiếp'}</Button></div>
+            {turn !== 'seer' && <Button disabled={selectedActors.length !== game.counts[turn!] || (firstActionAvailable && (selected.length !== choiceCount || (turn === 'witch' && kind === 'save' && !game.wolfTarget)))} onClick={() => act(() => firstNightStep(game, selectedActors, firstActionAvailable ? { targets: selected, kind: turn === 'witch' ? kind : undefined } : undefined))}>{firstActionAvailable ? `Xác nhận ${actionLabel}` : 'Ghi vai & gọi tiếp'}</Button>}</div>
           <p className="small-note">Người chưa được gắn vai sau lượt cuối sẽ là Dân làng. Không gọi lại các vai trong đêm 1.</p>
         </> : game.stage === 'assign' ? <><p>Chọn đúng {game.counts[turn!]} người cầm thẻ {roleLabel[turn!]}.</p><TargetGrid players={targetPlayers} selected={selected} max={game.counts[turn!]} onToggle={id => setSelected(current => toggleId(current, id, game.counts[turn!]))} /><Button className="full-width" disabled={selected.length !== game.counts[turn!]} onClick={() => act(() => nextSlot(assignRole(game, turn!, selected)))}>Ghi vai & gọi tiếp</Button></>
-        : <><p>{game.day === 1 && noAction ? 'Đêm đầu chỉ gọi để xác nhận vai; kỹ năng này chưa dùng.' : blocked ? 'Vai này đã bị Sói ác mộng khóa trong đêm.' : `Chọn người để ${actionLabel.toLocaleLowerCase('vi')}.`}</p>{!noAction && !blocked && <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={id => setSelected(current => toggleId(current, id, choiceCount))} showRole />}</>}
-          <div className="mod-actions"><Button variant="secondary" onClick={() => act(() => nextSlot(game))}>Bỏ qua lượt</Button>{!noAction && !blocked && <Button disabled={selected.length !== choiceCount || (turn === 'witch' && kind === 'save' && !game.wolfTarget)} onClick={() => act(() => nextSlot(nightAction(game, { targets: selected, kind: turn === 'witch' ? kind : undefined })))}>Xác nhận {actionLabel}</Button>}</div></>}
+        : <><p>{game.day === 1 && noAction ? 'Đêm đầu chỉ gọi để xác nhận vai; kỹ năng này chưa dùng.' : blocked ? 'Vai này đã bị Sói ác mộng khóa trong đêm.' : `Chọn người để ${actionLabel.toLocaleLowerCase('vi')}.`}</p>{!noAction && !blocked && <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={selectTarget} showRole />}</>}
+          <div className="mod-actions"><Button variant="secondary" onClick={() => act(() => nextSlot(game))}>Bỏ qua lượt</Button>{turn !== 'seer' && !noAction && !blocked && <Button disabled={selected.length !== choiceCount || (turn === 'witch' && kind === 'save' && !game.wolfTarget)} onClick={() => act(() => nextSlot(nightAction(game, { targets: selected, kind: turn === 'witch' ? kind : undefined })))}>Xác nhận {actionLabel}</Button>}</div></>}
       </> : game.stage === 'day' ? <ModeratorMorning game={game} remaining={timerLeft} onUpdate={next=>update(next,false)} onStart={(seconds,duration)=>timer(seconds/60,duration)} onVote={()=>act(()=>beginVote(game))} /> : <VotePanel game={game} showRoles={showRoles} onCommit={id => act(() => hang(game, id))} />}
       {undo.length > 0 && <Button variant="ghost" size="sm" onClick={() => { const previous = undo.at(-1)!; const stack = undo.slice(0, -1); setGame(previous); setUndo(stack); persist(previous, stack); setSelected([]); setSelectedActors([]); }}><ArrowLeft size={16} /> Hoàn tác bước vừa chốt</Button>}
       {game.stage !== 'ended' && <Button variant="ghost" size="sm" onClick={() => void resetGame()}><RotateCcw size={16} /> Ván mới</Button>}

@@ -7,6 +7,7 @@ export const thirdRoles: MRole[] = ['fool','bounty','arsonist','cupid'];
 export type MPlayer = {id:string;name:string;role?:MRole;alive:boolean;lives:number;converted:boolean};
 export type MStage = 'assign'|'night'|'day'|'vote'|'ended';
 export type ModeratorGame = {
+  seerReveal?: { name: string; wolf: boolean };
   id:string; stage:MStage; day:number; slot:number; players:MPlayer[]; counts:Record<MRole,number>; firstNightCombined?:boolean;
   actions:Record<string,unknown>; used:{nightmare:number;grave:boolean;save:boolean;poison:boolean};
   guarded?:string; previousGuard?:string; hunterTarget?:string; lovers?:[string,string]; bountyTargets:string[];

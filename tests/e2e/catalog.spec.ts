@@ -106,7 +106,13 @@ test('moderator can assign roles, resume the turn, count votes and finish a Were
   await expect.poll(()=>page.locator('.mod-heading').evaluate(element=>Math.abs(element.getBoundingClientRect().top-18))).toBeLessThan(4);
   await page.locator('.mod-step-block').nth(0).getByRole('button', { name: 'Binh' }).click();
   await page.locator('.mod-step-block').nth(1).getByRole('button', { name: 'An' }).click();
-  await page.getByRole('button', { name: 'Xác nhận SOI', exact:true }).click();
+  await expect(page.getByRole('dialog', { name: 'Đây là Sói' })).toContainText('An');
+  await page.reload();
+  await page.getByRole('dialog', { name: 'Đây là Sói' }).getByRole('button', { name: 'Đã xem · Tiếp tục' }).click();
+  await page.getByRole('button', { name: 'Hoàn tác bước vừa chốt' }).click();
+  await page.locator('.mod-step-block').nth(0).getByRole('button', { name: 'Binh' }).click();
+  await page.locator('.mod-step-block').nth(1).getByRole('button', { name: 'Chi' }).click();
+  await page.getByRole('dialog', { name: 'Đây không phải Sói' }).getByRole('button', { name: 'Đã xem · Tiếp tục' }).click();
   await expect(page.getByRole('heading', { name: 'Thảo luận buổi sáng' })).toBeVisible();
   await expect(page.locator('.morning-deaths')).toContainText('Chi');
   await expect(page.locator('.mod-notes')).toHaveCount(0);

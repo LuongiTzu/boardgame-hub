@@ -26,7 +26,14 @@
 .mod-flat .role-turn-identity>.role-mark{display:none}
 .mod-flat .role-turn-identity h3{font-size:1.9rem}
 .mod-flat .role-turn-faction{color:#fff}
-.mod-flat .role-illustration{display:none}
+.mod-flat .role-turn-hero{overflow:hidden;background:#172125 url('/art/roles/night.webp') center 50%/cover}
+.mod-flat .role-turn-hero:before{background:linear-gradient(90deg,#0c151bf2,#0c151b22)}
+.mod-flat .role-illustration{position:absolute;right:0;bottom:0;height:96%;width:58%;object-fit:contain;object-position:right bottom}
+.seer-reveal{margin:auto;width:min(92vw,560px);padding:clamp(24px,6vw,48px);background:#16232d;color:#edf5f9;border:1px solid #8398a9;text-align:center}
+.seer-reveal::backdrop{background:#081015}
+.seer-reveal #seer-target{font-size:1.45rem;color:#cfdae3;overflow-wrap:anywhere;margin:1rem 0 .5rem}
+.seer-reveal h2{font-size:clamp(2.4rem,8vw,4.3rem);margin:0 0 2rem;line-height:1.08}
+.seer-reveal button{width:100%}
 .mod-flat .role-turn-tip{font-size:.92rem;margin:14px 0 22px}
 .mod-flat .role-turn-tip strong{color:var(--role-accent);font-size:1.2rem}
 .mod-shell.mod-flat .mod-step-block{border:0;border-top:1px solid #ffffff30;padding:18px 0;margin:0;background:none}

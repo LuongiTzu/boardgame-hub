@@ -1,0 +1,22 @@
+{
+  "wolf": "data/core/images/portraits/wolves/wolf-red.webp",
+  "graveWolf": "data/core/images/portraits/wolves/wolf-chewing.webp",
+  "elderWolf": "data/core/images/portraits/wolves/wolf-great.webp",
+  "nightmare": "data/core/images/portraits/wolves/wolf-dark.webp",
+  "villager": "data/core/images/portraits/humans/peasant.webp",
+  "guard": "data/core/images/portraits/humans/royal-guard.webp",
+  "hunter": "data/core/images/portraits/humans/huntsman.webp",
+  "witch": "data/core/images/portraits/elves/sorceress.webp",
+  "seer": "data/core/images/portraits/humans/mage-silver+female.webp",
+  "halfWolf": "data/core/images/portraits/humans/woodsman.webp",
+  "elder": "data/core/images/portraits/humans/mage-light.webp",
+  "shaman": "data/core/images/portraits/elves/shaman.webp",
+  "detective": "data/core/images/portraits/humans/trapper.webp",
+  "medium": "data/core/images/portraits/humans/necromancer+female.webp",
+  "fool": "data/core/images/portraits/humans/footpad.webp",
+  "bounty": "data/core/images/portraits/humans/assassin.webp",
+  "arsonist": "data/core/images/portraits/humans/mage-red.webp",
+  "cupid": "data/core/images/portraits/elves/archer+female.webp",
+  "day": "data/core/images/story/landscape-bridge_sun.webp",
+  "night": "data/core/images/story/swamp-01.webp"
+}

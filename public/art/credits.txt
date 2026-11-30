@@ -1,0 +1,25 @@
+﻿The Battle for Wesnoth — original illustrations (distributed unchanged).
+https://github.com/wesnoth/wesnoth/tree/1.18/data/core/images
+CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+GNU GPL v2 or later: see COPYING.txt
+
+wolf — (doofus-01) — CC BY-SA 4.0 — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/wolves/wolf-red.webp
+graveWolf — (doofus-01) — CC BY-SA 4.0 — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/wolves/wolf-chewing.webp
+elderWolf — (doofus-01) — CC BY-SA 4.0 — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/wolves/wolf-great.webp
+nightmare — (doofus-01) — CC BY-SA 4.0 — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/wolves/wolf-dark.webp
+villager — Emilien Rotival(LordBob) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/peasant.webp
+guard — Emilien Rotival(LordBob) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/royal-guard.webp
+hunter — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/huntsman.webp
+witch — Kathrin Polikeit(Kitty) — CC BY-SA 4.0 — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/elves/sorceress.webp
+seer — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/mage-silver+female.webp
+halfWolf — Emilien Rotival(LordBob) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/woodsman.webp
+elder — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/mage-light.webp
+shaman — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/elves/shaman.webp
+detective — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/trapper.webp
+medium — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/necromancer+female.webp
+fool — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/footpad.webp
+bounty — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/assassin.webp
+arsonist — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/humans/mage-red.webp
+cupid — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/elves/archer+female.webp
+day — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/story/landscape-bridge_sun.webp
+night — Emilien Rotival(LordBob) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/story/swamp-01.webp

@@ -48,8 +48,7 @@ export function App() {
       <main className="main-content">{tab === 'home' ? <>
         <GameHub key={hubKey} renderOnline={game => <Entry game={game} onEnter={enter}/>}/>
         {saved.length > 0 && <section className="resume-section"><div className="section-title"><h2>Phòng của bạn</h2><span>Lưu trên thiết bị này</span></div><div className="saved-rooms">{saved.slice(0, 4).map(s => <div className="saved-room" key={s.code}><span className="small-moon"><Moon size={20}/></span><div><b>{s.name}</b><small>{gameById(s.gameId ?? 'werewolf')?.name} · {s.code}</small></div><Button size="sm" variant="secondary" onClick={() => void enter(s)}>Tiếp tục</Button><button className="icon-plain" aria-label={`Quên phiên ${s.code}`} onClick={() => { if (confirm('Chỉ xóa phiên trên thiết bị này. Hãy giữ mã khôi phục nếu muốn vào lại.')) void db.sessions.delete(s.code).then(refreshSaved); }}><X size={16}/></button></div>)}</div></section>}
-        <div className="bottom-features"><div><Users/><b>Vào phòng thật nhanh</b><p>Nickname và một đường link là đủ.</p></div><div><LockKeyhole/><b>Bí mật của riêng bạn</b><p>Mỗi người nhận đúng vai của mình.</p></div><div><Dice5/><b>Tiện ích bỏ túi</b><p>Xúc xắc, chia đội, bảng điểm offline.</p></div></div>
-      </> : tab === 'tools' ? <Tools/> : <LocalHistory/>}</main><footer>Made for good company.<span>BoardGameWithLu · phiên bản đầu</span></footer>
+      </> : tab === 'tools' ? <Tools/> : <LocalHistory/>}</main><footer><a href="/art/credits.txt">Nguồn tranh Ma Sói</a><span>BoardGameWithLu · phiên bản đầu</span></footer>
     </>}
   </div>;
 }
