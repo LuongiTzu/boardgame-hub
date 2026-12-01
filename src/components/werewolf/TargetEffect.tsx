@@ -4,6 +4,7 @@ import { Droplets, Eye, Ghost, Heart, LockKeyhole, Search } from 'lucide-react';
 import type { MRole } from '../../../shared/games/werewolf-moderator';
 import { TileVfx, type TileVfxKind } from './TileVfx';
 import { NakamaTileEffect, type NakamaEffectKind } from './NakamaTileEffect';
+import { TextureEffect, type TextureKind } from './TextureEffect';
 import './target-effects.css';
 
 // Motion mini drives one cancellable entrance, clipped to the selected button.
@@ -15,18 +16,20 @@ export function TargetEffect({ role, potion = 'poison' }: { role: MRole; potion?
   };
   const asset = role === 'witch' && potion === 'save' ? undefined : artwork[role];
   const vfxByRole: Partial<Record<MRole, TileVfxKind>> = {
-    elderWolf:'mist',guard:'shield',bounty:'impact',cupid:'hearts',arsonist:'oil',shaman:'seal',
+    bounty:'impact',cupid:'hearts',arsonist:'oil',
   };
-  const vfx = role === 'witch' ? potion === 'save' ? 'heal' : undefined : vfxByRole[role];
-  const nakamaByRole: Partial<Record<MRole, NakamaEffectKind>> = {wolf:'blood',hunter:'bullet',medium:'soul',graveWolf:'soul'};
-  const nakama = role === 'witch' && potion === 'poison' ? 'poison' : nakamaByRole[role];
+  const vfx = vfxByRole[role];
+  const nakamaByRole: Partial<Record<MRole, NakamaEffectKind>> = {wolf:'blood',hunter:'bullet',graveWolf:'soul'};
+  const nakama = nakamaByRole[role];
+  const textures: Partial<Record<MRole, TextureKind>> = {nightmare:'fog',elderWolf:'smoke',guard:'shield',shaman:'seal',medium:'spirit'};
+  const texture = role === 'witch' ? potion === 'save' ? 'heal' : 'smoke' : textures[role];
   const Icon = role === 'cupid' ? Heart : role === 'nightmare' || role === 'shaman' ? LockKeyhole
     : role === 'medium' || role === 'graveWolf' ? Ghost : role === 'detective' ? Search
       : role === 'arsonist' || role === 'witch' ? Droplets : Eye;
 
   useEffect(() => {
     const element = root.current;
-    if (!element || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!element || texture || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const icon = element.querySelector<HTMLElement>('.target-fx-icon')!;
     const wash = element.querySelector<HTMLElement>('.target-fx-wash')!;
     const animations = [animate(wash, { opacity: [0, .35, .1] }, { duration: .75 })];
@@ -42,15 +45,15 @@ export function TargetEffect({ role, potion = 'poison' }: { role: MRole; potion?
       animations.push(animate(icon, { transform: transforms, opacity: [0, 1] }, { duration: .6 }));
     }
     return () => animations.forEach(animation => animation.cancel());
-  }, [role, variant]);
+  }, [role, variant, texture]);
 
   return <span ref={root} className={`target-fx target-fx-${variant}`} data-effect={variant} aria-hidden="true">
-    <span className="target-fx-wash" />
+    {!texture && <span className="target-fx-wash" />}
+    {texture && <TextureEffect kind={texture} />}
     {vfx && <TileVfx kind={vfx} />}
     {nakama && <NakamaTileEffect kind={nakama} />}
     {asset ? <span className="target-fx-icon target-fx-art" style={{ '--fx-art': `url('/art/effects/${asset}.svg')` } as CSSProperties} />
       : <span className="target-fx-icon"><Icon size={30} strokeWidth={1.7} /></span>}
-    {role === 'shaman' && <span className="target-fx-seal" />}
     {role === 'cupid' && <span className="target-fx-heart-link" />}
   </span>;
 }

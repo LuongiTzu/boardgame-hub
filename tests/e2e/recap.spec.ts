@@ -1,0 +1,50 @@
+import { test, expect } from '@playwright/test';
+import { createModeratorGame, firstNightStep, suggestRoles } from '../../shared/games/werewolf-moderator';
+
+test('a victory recap appears below the result and survives dismissal and reload but not undo', async ({ page }) => {
+  await page.setViewportSize({width:320,height:720});
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Chọn Ma Sói',exact:true}).click();
+  await page.getByRole('button',{name:'Chọn chế độ quản trò',exact:true}).click();
+  await expect(page.getByText('Đã sẵn sàng',{exact:true})).toBeVisible();
+  let game=createModeratorGame(['An','Bình','Chi','Dung'],suggestRoles(4));
+  const [wolf,seer,victim]=game.players;
+  game=firstNightStep(game,[wolf.id],{targets:[victim.id]});
+  game=firstNightStep(game,[seer.id],{targets:[wolf.id]});game.effects=[];
+  await page.evaluate(async game=>new Promise<void>((resolve,reject)=>{
+    const request=indexedDB.open('boardgamewithlu');
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      const db=request.result,tx=db.transaction('moderatorRuns','readwrite');
+      tx.objectStore('moderatorRuns').put({id:'werewolf',game,undo:[]});
+      tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};
+    };
+  }),game);
+  await page.reload();
+  await expect(page.locator('.mod-game-recap')).toHaveCount(0);
+  const hanging=page.getByRole('region',{name:'Treo cổ buổi sáng'});
+  await hanging.getByRole('button',{name:'An',exact:true}).click();
+  await hanging.getByRole('button',{name:'Xác nhận treo An',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Phe Dân chiến thắng',exact:true});
+  const recap=dialog.getByLabel('Tóm tắt ván chơi');
+  await expect(recap).toContainText('Phe Dân thắng vì không còn Sói nào sống sót.');
+  await expect(recap).toContainText('Lượt cuối, An bị treo cổ.');
+  const text=await recap.textContent();
+  expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  expect(await recap.evaluate(el=>el.getBoundingClientRect().top>=el.parentElement!.querySelector('h2')!.getBoundingClientRect().bottom)).toBe(true);
+  await dialog.screenshot({path:'test-results/victory-recap-mobile.png'});
+  await expect(page.getByText('Đã lưu trên thiết bị',{exact:true})).toBeAttached();
+  await page.reload();
+  await expect(recap).toHaveText(text!);
+  await dialog.getByRole('button',{name:'Đã xem · Tiếp tục'}).click();
+  await expect(page.getByLabel('Tóm tắt ván chơi')).toHaveText(text!);
+  await expect(page.getByText('Đã lưu trên thiết bị',{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByLabel('Tóm tắt ván chơi')).toHaveText(text!);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.getByRole('button',{name:'Hoàn tác bước vừa chốt'}).click();
+  await expect(page.locator('.mod-game-recap')).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Thảo luận buổi sáng'})).toBeVisible();
+});

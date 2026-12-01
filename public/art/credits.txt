@@ -40,3 +40,19 @@ for name tiles under permission confirmed by the BoardGameWithLu owner on 2026-1
 Changes: Motion import, span elements, exports, clipped/scaled container and
 shorter SoulParticle travel/time. Full provenance: vendor/werewolf-nakama/NOTICE.txt.
 The upstream code has no general public license; this is not a license grant.
+
+VFX: KanaWorks_AI (@KanaWorks_AI)
+https://github.com/kanaworksai-hue/kanaworks-sakuga-vfx
+Assets: light_shield_01, dark_aura_01 at commit 7cfc9e6bd6ecc0239f3c141e9c5c42cbdc8bb365.
+License: KanaWorks_AI VFX Asset License. Original license is retained in
+assets/source/realistic-vfx/KanaWorks-LICENSE.md and /art/effects/kanaworks/LICENSE.txt.
+Modified for BoardGameWithLu: half-size atlases, WebP encoding, one-cycle playback
+and a static selection frame instead of infinite looping. Attribution is not endorsement.
+
+Thick Fog — LFA — CC0 — https://opengameart.org/content/thick-fog
+Smoke Particles — Kenney — CC0 — https://kenney.nl/assets/smoke-particles
+Flare Effect — leeor_net — CC0 — https://opengameart.org/content/flare-effect
+Downloaded from https://github.com/Tiddybub/2d-assets at commit
+e0cbe0d995554a490d4c182fe9beb8769ffbb606, effects/oga-thick-fog,
+effects/smoke-particles and effects/oga-flare-effect respectively.
+Converted to lossless WebP. Color, movement and transparency are applied at runtime.

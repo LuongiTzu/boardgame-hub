@@ -8,7 +8,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   plugins: [react(), tailwindcss(), VitePWA({
     registerType: 'prompt',
-    includeAssets: ['favicon.svg', 'icons/*.png'],
+    includeAssets: ['favicon.svg', 'icons/*.png', 'art/credits.txt', 'art/effects/kanaworks/LICENSE.txt'],
     manifest: {
       name: 'BoardGameWithLu', short_name: 'WithLu', lang: 'vi',
       description: 'Hẹn nhau vào ván. Board game cùng nhóm bạn.',

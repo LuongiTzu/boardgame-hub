@@ -1,0 +1,26 @@
+.mod-flat .target.has-assignment-fx{position:relative;isolation:isolate;overflow:hidden;padding-right:56px}
+.mod-flat .target.has-assignment-fx.selected{animation:none}
+.mod-flat .target.has-assignment-fx.selected:after{display:none}
+.mod-flat .target.has-assignment-fx>span:not(.role-assignment-fx){position:relative;z-index:2}
+.role-assignment-fx{position:absolute!important;inset:0;z-index:1;overflow:hidden;contain:paint;pointer-events:none;color:var(--role-accent)}
+.identity-portrait{position:absolute;right:0;top:0;width:74px;height:100%;object-fit:cover;opacity:.4;transform-origin:right center;animation:identity-reveal .6s ease-out both}
+.role-assignment-fx .texture-effect{left:45%;opacity:.75}
+.identity-symbol{position:absolute;right:12px;top:50%;margin-top:-15px;width:30px;height:30px;filter:drop-shadow(0 1px 3px #000)}
+.mod-shell.mod-flat .identity-symbol .role-mark{width:30px;height:30px;background:transparent;border:0;color:var(--role-accent)}
+.identity-symbol .role-mark svg{width:26px;height:26px}
+.identity-line{position:absolute;bottom:0;left:0;right:0;height:2px;background:var(--role-accent);transform-origin:left;animation:identity-underline .65s ease-out both}
+.identity-stamp .identity-symbol{animation:identity-stamp .55s ease-out both}
+.identity-rise .identity-symbol{animation:identity-rise .75s ease-out both}
+.identity-focus .identity-symbol{animation:identity-focus .65s ease-out both}
+.identity-pulse .identity-symbol{animation:identity-pulse .85s ease-out both}
+.identity-swing .identity-symbol{animation:identity-swing .7s ease-out both}
+.identity-seer .identity-symbol{animation:identity-eye .7s ease-out both}
+@keyframes identity-reveal{from{opacity:0;transform:perspective(250px) rotateY(-75deg)}to{opacity:.4;transform:perspective(250px) rotateY(0)}}
+@keyframes identity-underline{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes identity-stamp{0%{opacity:0;transform:scale(1.8)}65%{opacity:1;transform:scale(.9)}100%{transform:scale(1)}}
+@keyframes identity-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes identity-focus{from{opacity:0;transform:rotate(-80deg) scale(1.6)}to{opacity:1;transform:rotate(0) scale(1)}}
+@keyframes identity-pulse{0%{opacity:0;transform:scale(.5)}30%,70%{opacity:1;transform:scale(1.2)}50%,100%{opacity:1;transform:scale(1)}}
+@keyframes identity-swing{0%{opacity:0;transform:rotate(-25deg)}35%{opacity:1;transform:rotate(15deg)}70%{transform:rotate(-8deg)}100%{transform:rotate(0)}}
+@keyframes identity-eye{0%{opacity:0;transform:scaleY(.05)}60%{opacity:1;transform:scaleY(1.15)}100%{transform:scaleY(1)}}
+@media(prefers-reduced-motion:reduce){.role-assignment-fx,.role-assignment-fx *{animation:none!important}}

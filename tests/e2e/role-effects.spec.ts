@@ -17,6 +17,16 @@ test('three wolves select a victim with an effect confined to that tile before c
   for(const name of ['toan','1đá','đá'])await actors.getByRole('button',{name,exact:true}).click();
   await expect(actors.locator('.selected')).toHaveCount(3);
   await expect(actors.locator('.target-fx')).toHaveCount(0);
+  await expect(actors.locator('[data-assignment-role="wolf"]')).toHaveCount(3);
+  await actors.getByRole('button',{name:'ngan',exact:true}).click();
+  await expect(actors.locator('.role-assignment-fx')).toHaveCount(3);
+  await expect(actors.getByRole('button',{name:'ngan',exact:true})).toHaveAttribute('aria-pressed','false');
+  const wolfActor=actors.getByRole('button',{name:'toan',exact:true});
+  await wolfActor.click();
+  await expect(wolfActor.locator('.role-assignment-fx')).toHaveCount(0);
+  await wolfActor.click();
+  await expect(wolfActor.locator('.role-assignment-fx')).toHaveCount(1);
+  await actors.screenshot({path:'test-results/assign-three-wolves-mobile.png'});
   const thang=targets.getByRole('button',{name:'thang',exact:true});
   const ngan=targets.getByRole('button',{name:'ngan',exact:true});
   await thang.click();
@@ -56,6 +66,11 @@ test('three wolves select a victim with an effect confined to that tile before c
   await actors.getByRole('button',{name:'ngan',exact:true}).click();
   await thang.click();
   await expect(thang.locator('.target-fx-guard')).toBeVisible();
+  const shield=thang.locator('[data-atlas="light_shield_01"]');
+  await expect(shield).toHaveAttribute('data-loaded','true');
+  await expect(shield).toHaveAttribute('data-playback','static');
+  expect(await shield.evaluate((el:HTMLCanvasElement)=>el.getContext('2d')!.getImageData(0,0,el.width,el.height).data.some((value,index)=>index%4===3&&value>0))).toBe(true);
+  await targets.screenshot({path:'test-results/texture-shield-mobile.png'});
   await expect(thang.locator('.target-fx-wolf')).toHaveCount(0);
   await page.getByRole('button',{name:'Xác nhận BẢO VỆ',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Phù thủy',exact:true})).toBeVisible();
@@ -70,19 +85,21 @@ test('three wolves select a victim with an effect confined to that tile before c
   await page.emulateMedia({reducedMotion:'no-preference'});
   await thang.click();
   await thang.click();
-  const poison=thang.locator('[data-source-effect="PoisonMist"]');
+  const poison=thang.locator('[data-texture="smoke"]');
   await expect(poison).toBeVisible();
-  await expect(poison.locator('.border-purple-500')).toHaveCount(3);
-  await expect.poll(()=>poison.locator('.border-purple-500').evaluateAll(nodes=>nodes.some(el=>Number(getComputedStyle(el).opacity)>.1))).toBe(true);
+  await expect(poison).toHaveClass(/texture-ready/);
+  await expect(poison.locator('img').first()).toHaveAttribute('src',/smoke.webp/);
+  await poison.evaluate(el=>el.getAnimations({subtree:true}).forEach(a=>{a.pause();a.currentTime=650;}));
   await targets.screenshot({path:'test-results/poison-mist-mobile.png'});
-  await expect.poll(()=>poison.locator('.border-purple-500').evaluateAll(nodes=>nodes.every(el=>Number(getComputedStyle(el).opacity)<.01))).toBe(true);
+  await poison.evaluate(el=>el.getAnimations({subtree:true}).forEach(a=>a.play()));
+  await expect.poll(()=>poison.evaluate(el=>el.getAnimations({subtree:true}).some(a=>a.playState==='running'))).toBe(false);
   await expect(page.getByRole('heading',{name:'Phù thủy',exact:true})).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.emulateMedia({reducedMotion:'reduce'});
   await expect(thang.locator('.nakama-tile-vfx')).toHaveCount(0);
 });
 
-test('upstream soul particles stay in the dead target tile and reveal only after confirmation', async ({ page }) => {
+test('flare texture stays in the dead target tile and reveals only after confirmation', async ({ page }) => {
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
   await page.getByRole('button',{name:'Chọn Ma Sói',exact:true}).click();
@@ -111,12 +128,14 @@ test('upstream soul particles stay in the dead target tile and reveal only after
   await page.reload();
   const target=page.getByRole('button',{name:dead.name+' Đã chết',exact:true});
   await target.click();
-  const soul=target.locator('[data-source-effect="SoulParticles"]');
+  const soul=target.locator('[data-texture="spirit"]');
   await expect(soul).toBeVisible();
-  await expect(soul.locator('.rounded-full')).toHaveCount(12);
-  await expect.poll(()=>soul.locator('.rounded-full').evaluateAll(nodes=>nodes.some(el=>Number(getComputedStyle(el).opacity)>.1))).toBe(true);
+  await expect(soul).toHaveClass(/texture-ready/);
+  await expect(soul.locator('img').first()).toHaveAttribute('src',/flare.webp/);
+  await soul.evaluate(el=>el.getAnimations({subtree:true}).forEach(a=>{a.pause();a.currentTime=500;}));
   await page.locator('.mod-targets').screenshot({path:'test-results/nakama-soul-mobile.png'});
-  await expect.poll(()=>soul.locator('.rounded-full').evaluateAll(nodes=>nodes.every(el=>Number(getComputedStyle(el).opacity)<.01))).toBe(true);
+  await soul.evaluate(el=>el.getAnimations({subtree:true}).forEach(a=>a.play()));
+  await expect.poll(()=>soul.evaluate(el=>el.getAnimations({subtree:true}).some(a=>a.playState==='running'))).toBe(false);
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('button',{name:'Xác nhận GỌI HỒN',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Dân làng',exact:true})).toContainText(dead.name);

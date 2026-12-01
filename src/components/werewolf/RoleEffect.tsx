@@ -14,7 +14,7 @@ const symbols: Record<EffectKind, LucideIcon> = {
 };
 
 /** Presentation only: the game transaction is already committed and saved. */
-export function RoleEffect({ effect, onDone }: { effect: ModeratorEffect; onDone: () => void }) {
+export function RoleEffect({ effect, onDone, recap }: { effect: ModeratorEffect; onDone: () => void; recap?: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const done = useRef(onDone);
   done.current = onDone;
@@ -41,7 +41,7 @@ export function RoleEffect({ effect, onDone }: { effect: ModeratorEffect; onDone
 
   return <dialog ref={dialog} className={`role-effect effect-${effect.kind}`}
     style={effect.role ? roleThemeStyle(effect.role) : undefined}
-    aria-labelledby="effect-verdict" aria-describedby="effect-targets"
+    aria-labelledby="effect-verdict" aria-describedby={recap ? 'effect-recap' : 'effect-targets'}
     onCancel={event => event.preventDefault()}>
     <p className="effect-private">CHỈ QUẢN TRÒ</p>
     <div className="effect-scene" aria-hidden="true">
@@ -69,6 +69,7 @@ export function RoleEffect({ effect, onDone }: { effect: ModeratorEffect; onDone
       </div>)}
     </div>
     <h2 id="effect-verdict">{effect.title}</h2>
+    {recap && <p id="effect-recap" className="mod-game-recap" aria-label="Tóm tắt ván chơi">{recap}</p>}
     {effect.detail && <p className="effect-detail">{effect.detail}</p>}
     {effect.hold
       ? <Button autoFocus onClick={onDone}>Đã xem · Tiếp tục</Button>
