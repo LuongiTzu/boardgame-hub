@@ -1,0 +1,22 @@
+Werewolf Nakama — majiayu000 and repository contributors
+Source: https://github.com/majiayu000/werewolf-nakama
+Commit: f6a9fe706f3b0261cdbb66bcd3773782b5e78499
+Original path: client/src/components/DeathEffect.tsx
+Local unchanged source snapshot: DeathEffect.tsx.txt
+SHA-256: a0f7479d7eb6843a068349daaebc8dec09395216e83bfd91cd30efdc1f2f76b5
+
+Permission basis: On 2026-12-01 the BoardGameWithLu project owner confirmed
+that they obtained permission and explicitly requested direct reuse.
+The upstream repository does not declare a general license. This notice does
+not assert a public license or grant permission for use in other projects.
+
+Copied components: SoulParticle, SoulParticles, BloodSplatter, PoisonMist,
+BulletImpact and their prop interfaces.
+Adapted implementation: src/components/werewolf/vendor/NakamaEffects.tsx
+Changes: component exports; use m from the existing motion/react package;
+div elements replaced with span elements for embedding inside name buttons;
+SoulParticle travel multiplier changed from 3 to 0.45 and duration shortened
+from 2-3 seconds to 1.2-1.5 seconds. Other animation keyframes are retained.
+NakamaTileEffect adds a clipped/scaled container, reduced-motion support and
+memoization to prevent the moderator timer from regenerating random paths.
+No full-screen flash, death banner or game logic is imported.

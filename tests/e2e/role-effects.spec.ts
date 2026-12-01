@@ -1,6 +1,127 @@
 import { test, expect } from '@playwright/test';
 import { assignRole, createModeratorGame, nextSlot, nightAction, roleOrder, slotRole, suggestRoles } from '../../shared/games/werewolf-moderator';
 
+test('three wolves select a victim with an effect confined to that tile before confirmation', async ({ page }) => {
+  await page.setViewportSize({ width:390,height:844 });
+  await page.goto('/');
+  await page.getByRole('button',{name:'Chọn Ma Sói',exact:true}).click();
+  await page.getByRole('button',{name:'Chọn chế độ quản trò',exact:true}).click();
+  await page.getByRole('button',{name:'Tiếp tục · Chọn vai'}).click();
+  await page.getByRole('button',{name:'Thêm Sói thường',exact:true}).click();
+  await page.getByRole('button',{name:'Tiếp tục · Nhập tên'}).click();
+  for(const [i,name] of ['thang','ngan','toan','1đá','đá','2đa','33dsad','fdsf','fdfdsf'].entries())
+    await page.locator('.mod-names input').nth(i).fill(name);
+  await page.getByRole('button',{name:'Bắt đầu đêm 1'}).click();
+  const actors=page.locator('.mod-step-block').nth(0);
+  const targets=page.locator('.mod-step-block').nth(1);
+  for(const name of ['toan','1đá','đá'])await actors.getByRole('button',{name,exact:true}).click();
+  await expect(actors.locator('.selected')).toHaveCount(3);
+  await expect(actors.locator('.target-fx')).toHaveCount(0);
+  const thang=targets.getByRole('button',{name:'thang',exact:true});
+  const ngan=targets.getByRole('button',{name:'ngan',exact:true});
+  await thang.click();
+  await expect(thang.locator('.target-fx-wolf')).toBeVisible();
+  const blood=thang.locator('[data-source-effect="BloodSplatter"]');
+  await expect(blood).toBeVisible();
+  await expect(blood.locator('.bg-red-600')).toHaveCount(12);
+  await expect.poll(()=>blood.locator('.bg-red-600').evaluateAll(nodes=>nodes.some(el=>Number(getComputedStyle(el).opacity)>.1))).toBe(true);
+  await targets.screenshot({path:'test-results/wolf-particles-mobile.png'});
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Sói thường',exact:true})).toBeVisible();
+  await expect(thang).toHaveCSS('overflow','hidden');
+  expect(await thang.evaluate(el=>{
+    const a=el.getBoundingClientRect(), b=el.querySelector('.target-fx')!.getBoundingClientRect();
+    return Math.abs(a.width-b.width)<=3 && Math.abs(a.height-b.height)<=3;
+  })).toBe(true);
+  await expect(thang.locator('.target-fx-art')).toHaveCSS('mask-image',/claw-slashes.svg/);
+  await expect.poll(()=>thang.locator('.target-fx-art').evaluate(el=>getComputedStyle(el).clipPath)).toBe('inset(0px)');
+  await expect.poll(()=>blood.locator('.bg-red-600').evaluateAll(nodes=>nodes.every(el=>Number(getComputedStyle(el).opacity)<.01))).toBe(true);
+  await targets.screenshot({path:'test-results/wolf-tile-effect-mobile.png'});
+  await ngan.click();
+  await expect(thang.locator('.target-fx')).toHaveCount(0);
+  await expect(ngan.locator('.target-fx')).toHaveCount(1);
+  await ngan.click();
+  await expect(targets.locator('.target-fx')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Xác nhận GIẾT',exact:true})).toBeDisabled();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize({width:320,height:720});
+  await thang.click();
+  await expect(thang.locator('.nakama-tile-vfx')).toHaveCount(0);
+  expect(await thang.locator('.target-fx').evaluate(el=>el.getAnimations({subtree:true}).length)).toBe(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await page.getByRole('button',{name:'Xác nhận GIẾT',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Bảo vệ',exact:true})).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The next role gets its own effect, without replaying the bite on reload.
+  await actors.getByRole('button',{name:'ngan',exact:true}).click();
+  await thang.click();
+  await expect(thang.locator('.target-fx-guard')).toBeVisible();
+  await expect(thang.locator('.target-fx-wolf')).toHaveCount(0);
+  await page.getByRole('button',{name:'Xác nhận BẢO VỆ',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Phù thủy',exact:true})).toBeVisible();
+  await actors.getByRole('button',{name:'fdsf',exact:true}).click();
+  await expect(targets.getByRole('button',{name:'thang',exact:true}).locator('.target-fx-save')).toBeVisible();
+  await page.getByRole('button',{name:/Bình độc/}).click();
+  await expect(page.locator('.target-fx-save')).toHaveCount(0);
+  await thang.click();
+  await expect(thang.locator('.target-fx-poison')).toBeVisible();
+  // Existing role badges must not take a second slot beside the effect and squeeze short names.
+  await expect(ngan.locator('.role-mark')).toHaveCSS('position','absolute');
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await thang.click();
+  await thang.click();
+  const poison=thang.locator('[data-source-effect="PoisonMist"]');
+  await expect(poison).toBeVisible();
+  await expect(poison.locator('.border-purple-500')).toHaveCount(3);
+  await expect.poll(()=>poison.locator('.border-purple-500').evaluateAll(nodes=>nodes.some(el=>Number(getComputedStyle(el).opacity)>.1))).toBe(true);
+  await targets.screenshot({path:'test-results/poison-mist-mobile.png'});
+  await expect.poll(()=>poison.locator('.border-purple-500').evaluateAll(nodes=>nodes.every(el=>Number(getComputedStyle(el).opacity)<.01))).toBe(true);
+  await expect(page.getByRole('heading',{name:'Phù thủy',exact:true})).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await expect(thang.locator('.nakama-tile-vfx')).toHaveCount(0);
+});
+
+test('upstream soul particles stay in the dead target tile and reveal only after confirmation', async ({ page }) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Chọn Ma Sói',exact:true}).click();
+  await page.getByRole('button',{name:'Chọn chế độ quản trò',exact:true}).click();
+  await expect(page.getByText('Đã sẵn sàng',{exact:true})).toBeVisible();
+  const counts=suggestRoles(9);counts.medium=1;counts.villager--;
+  let game=createModeratorGame(Array.from({length:9},(_,i)=>`Người ${i+1}`),counts);
+  game.firstNightCombined=false;
+  while(game.stage==='assign') {
+    const role=slotRole(game)!;
+    game=nextSlot(assignRole(game,role,game.players.filter(p=>!p.role).slice(0,game.counts[role]).map(p=>p.id)));
+  }
+  const dead=game.players.find(p=>p.role==='villager')!;dead.alive=false;
+  game.day=3;game.slot=roleOrder.indexOf('medium');game.effects=[];
+  await page.evaluate(async game=>{
+    await new Promise<void>((resolve,reject)=>{
+      const request=indexedDB.open('boardgamewithlu');
+      request.onerror=()=>reject(request.error);
+      request.onsuccess=()=>{
+        const db=request.result,tx=db.transaction('moderatorRuns','readwrite');
+        tx.objectStore('moderatorRuns').put({id:'werewolf',game,undo:[]});
+        tx.oncomplete=()=>{db.close();resolve();};tx.onerror=()=>{db.close();reject(tx.error);};
+      };
+    });
+  },game);
+  await page.reload();
+  const target=page.getByRole('button',{name:dead.name+' Đã chết',exact:true});
+  await target.click();
+  const soul=target.locator('[data-source-effect="SoulParticles"]');
+  await expect(soul).toBeVisible();
+  await expect(soul.locator('.rounded-full')).toHaveCount(12);
+  await expect.poll(()=>soul.locator('.rounded-full').evaluateAll(nodes=>nodes.some(el=>Number(getComputedStyle(el).opacity)>.1))).toBe(true);
+  await page.locator('.mod-targets').screenshot({path:'test-results/nakama-soul-mobile.png'});
+  await expect.poll(()=>soul.locator('.rounded-full').evaluateAll(nodes=>nodes.every(el=>Number(getComputedStyle(el).opacity)<.01))).toBe(true);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByRole('button',{name:'Xác nhận GỌI HỒN',exact:true}).click();
+  await expect(page.getByRole('dialog',{name:'Dân làng',exact:true})).toContainText(dead.name);
+});
+
 test('private comparison survives reload, respects reduced motion and stays hidden after acknowledgement', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -19,6 +140,8 @@ test('private comparison survives reload, respects reduced motion and stays hidd
   const wolf = game.players.find(p => p.role === 'wolf')!;
   const town = game.players.find(p => p.role === 'villager')!;
   game = nextSlot(nightAction(game, { targets: [wolf.id, town.id] }));
+  // Existing saved games may contain the old full-screen automatic effect queue.
+  game.effects!.unshift({id:'old-bite',kind:'bite',title:'BỊ SÓI CẮN',targets:[{id:town.id,name:town.name}]});
   await page.evaluate(async game => {
     await new Promise<void>((resolve, reject) => {
       const request = indexedDB.open('boardgamewithlu');

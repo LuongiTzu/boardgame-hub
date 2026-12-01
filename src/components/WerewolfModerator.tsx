@@ -4,6 +4,7 @@ import { ArrowLeft, Eye, EyeOff, RotateCcw, Shield, Users } from 'lucide-react';
 import { ModeratorMorning } from './werewolf/ModeratorMorning';
 import { HangingChoice } from './werewolf/HangingChoice';
 import { RoleEffect } from './werewolf/RoleEffect';
+import { TargetEffect } from './werewolf/TargetEffect';
 import { db, type HostDraft } from '../lib/db';
 import { Button } from './ui/button';
 import {
@@ -67,26 +68,40 @@ function targetCount(game: ModeratorGame, role: MRole, kind: 'save' | 'poison') 
   if (role === 'bounty') return game.players.length <= 8 ? 2 : game.players.length <= 14 ? 3 : 4;
   return 1;
 }
-function TargetGrid({ players, selected, max, onToggle, showRole = false }: {
+function resultOnly(game: ModeratorGame): ModeratorGame {
+  return { ...game, effects: game.effects?.filter(effect => effect.hold) };
+}
+function TargetGrid({ players, selected, max, onToggle, showRole = false, effectRole, potion }: {
   players: MPlayer[]; selected: string[]; max: number; onToggle: (id: string) => void; showRole?: boolean;
+  effectRole?: MRole; potion?: 'save'|'poison';
 }) {
   return <div className="mod-targets">{players.map(player => <button
-    type="button" key={player.id} className={selected.includes(player.id) ? 'target selected' : 'target'}
+    type="button" key={player.id} className={`target${selected.includes(player.id) ? ' selected' : ''}${effectRole ? ' has-target-fx' : ''}`}
     aria-pressed={selected.includes(player.id)} onClick={() => onToggle(player.id)}
-  ><span>{player.name}</span>{showRole && player.role && <RoleMark role={player.role} size={16} />}{!player.alive && <small>Đã chết</small>}</button>)}
+  ><span>{player.name}</span>{showRole && player.role && <RoleMark role={player.role} size={16} />}{!player.alive && <small>Đã chết</small>}
+    {effectRole && selected.includes(player.id) && <TargetEffect key={`${effectRole}-${potion}`} role={effectRole} potion={potion} />}
+  </button>)}
     {players.length === 0 && <p className="small-note">Chưa có người phù hợp để chọn.</p>}
     {max > 1 && <p className="mod-choice-count">Đã chọn {selected.length}/{max}</p>}
   </div>;
 }
 function WitchChoices({ game, kind, setKind }: { game: ModeratorGame; kind: 'save' | 'poison'; setKind: (kind: 'save' | 'poison') => void }) {
-  return <div className="mod-potions" role="group" aria-label="Bình thuốc Phù thủy">
-    <button type="button" className={kind === 'save' ? 'potion selected' : 'potion'} disabled={game.used.save || !game.wolfTarget} onClick={() => setKind('save')}>
+  const [savePulse, setSavePulse] = useState(0);
+  return <><div className="mod-potions" role="group" aria-label="Bình thuốc Phù thủy">
+    <button type="button" className={kind === 'save' ? 'potion selected' : 'potion'} disabled={game.used.save || !game.wolfTarget} onClick={() => {setKind('save');setSavePulse(value=>value+1);}}>
       <span className="potion-name">Bình cứu</span><small>{game.used.save ? 'Đã dùng' : game.wolfTarget ? `${game.players.find(p => p.id === game.wolfTarget)?.name} bị Sói chọn` : 'Không có nạn nhân'}</small>
     </button>
     <button type="button" className={kind === 'poison' ? 'potion selected' : 'potion'} disabled={game.used.poison} onClick={() => setKind('poison')}>
       <span className="potion-name">Bình độc</span><small>{game.used.poison ? 'Đã dùng' : 'Chọn một người để đầu độc'}</small>
     </button>
-  </div>;
+  </div>
+    {kind === 'save' && game.wolfTarget && !game.used.save && <div className="mod-targets" aria-label="Người được chọn cứu">
+      <button type="button" className="target selected has-target-fx" aria-pressed="true" onClick={()=>setSavePulse(value=>value+1)}>
+        <span>{game.players.find(player=>player.id===game.wolfTarget)?.name}</span>
+        <TargetEffect key={savePulse} role="witch" potion="save" />
+      </button>
+    </div>}
+  </>;
 }
 function FactionNotes({ game }: { game: ModeratorGame }) {
   const unknown = game.players.filter(player => !player.role);
@@ -137,7 +152,7 @@ export function WerewolfModerator() {
   const actionAnchor = useRef<HTMLDivElement>(null);
   const saveQueue = useRef(Promise.resolve());
   const audio = useRef<AudioContext | undefined>(undefined);
-  const pendingEffect: ModeratorEffect | undefined = game?.effects?.[0] ?? (game?.seerReveal ? {
+  const pendingEffect: ModeratorEffect | undefined = game?.effects?.find(effect=>effect.hold) ?? (game?.seerReveal ? {
     id: 'legacy-seer', kind: 'seer', role: 'seer', hold: true,
     title: game.seerReveal.wolf ? 'Đây là Sói' : 'Đây không phải Sói',
     targets: [{ id: 'legacy-target', name: game.seerReveal.name }],
@@ -148,6 +163,7 @@ export function WerewolfModerator() {
     void saveQueue.current.then(() => setStatus('Đã lưu trên thiết bị')).catch(() => setError('Không lưu được ván. Kiểm tra dung lượng thiết bị trước khi tiếp tục.'));
   };
   const update = (next: ModeratorGame, canUndo = true) => {
+    next = resultOnly(next);
     const stack = canUndo && game ? [...undo, game].slice(-20) : undo;
     setGame(next); setUndo(stack); setError(''); setStatus('Đang lưu…'); persist(next, stack);
   };
@@ -166,7 +182,7 @@ export function WerewolfModerator() {
           setCount(savedDraft.players.length); setCounts(suggestRoles(savedDraft.players.length)); setNames(savedDraft.players);
         }
       }
-      if (savedRun) { setGame(savedRun.game); setUndo(savedRun.undo ?? []); }
+      if (savedRun) { setGame(resultOnly(savedRun.game)); setUndo((savedRun.undo ?? []).map(resultOnly)); }
       setStatus(savedRun ? 'Đã khôi phục ván đang chơi' : 'Đã sẵn sàng');
     }).catch(() => setError('Không thể đọc dữ liệu đã lưu trên thiết bị.'));
     const interval = setInterval(() => setTick(Date.now()), 250);
@@ -213,17 +229,19 @@ export function WerewolfModerator() {
   const blocked = game?.stage === 'night' && actingIds.length > 0 && actingIds.every(id => game.blocked === id);
   const choiceCount = game && turn ? targetCount(game, turn, kind) : 1;
   const selectTarget = (id: string) => {
-    if (!game || turn !== 'seer') {
-      setSelected(current => toggleId(current, id, choiceCount));
-      return;
-    }
-    const target = game.players.find(player => player.id === id);
-    if (!target) return;
-    act(() => {
-      const input = { targets: [id] };
-      return combined ? firstNightStep(game, selectedActors, input) : nextSlot(nightAction(game, input));
-    });
+    setSelected(current => toggleId(current, id, choiceCount));
   };
+  // Keep the requested direct Seer reveal, after a brief eye opening in the target tile.
+  // Changing/deselecting the target, undoing or leaving this turn cancels the pending reveal.
+  useEffect(() => {
+    if (!game || turn !== 'seer' || selected.length !== 1 || pendingEffect || blocked
+      || (combined && selectedActors.length !== game.counts.seer)) return;
+    const timeout = setTimeout(() => act(() => {
+      const input = { targets: selected };
+      return combined ? firstNightStep(game, selectedActors, input) : nextSlot(nightAction(game, input));
+    }), 450);
+    return () => clearTimeout(timeout);
+  }, [game?.id, game?.stage, game?.slot, game?.day, selected, selectedActors, !!pendingEffect]);
   const timerLeft = game?.timer.deadline ? Math.max(0, game.timer.deadline - tick) : game?.timer.remaining ?? 0;
   const totalRoles = Object.values(counts).reduce((total, amount) => total + amount, 0);
   const firstActionAvailable = !!turn && firstNightActionRoles.includes(turn);
@@ -252,7 +270,7 @@ export function WerewolfModerator() {
 
   return <div className={`mod-shell mod-flat ${isNight ? "mod-night" : publicPhase ? "mod-day" : "mod-setup"}`}>
     {game && pendingEffect && <RoleEffect key={pendingEffect.id} effect={pendingEffect} onDone={() => {
-      update({ ...game, effects: game.effects?.slice(1), seerReveal: undefined }, false);
+      update({ ...game, effects: game.effects?.filter(effect=>effect.id!==pendingEffect.id), seerReveal: undefined }, false);
     }} />}
     <div inert={!!pendingEffect} aria-hidden={pendingEffect ? true : undefined} style={pendingEffect ? {visibility:'hidden'} : undefined}>
     <div className="mod-heading" ref={turnAnchor} tabIndex={-1}><div><p className="eyebrow">MA SÓI · CHỈ QUẢN TRÒ</p><h2>{game ? game.stage === 'ended' ? 'Ván đã kết thúc' : game.stage === 'assign' ? game.firstNightCombined ? 'Đêm 1 · Ghi vai & dùng kỹ năng' : 'Đêm 1 · Ghi nhận vai' : game.stage === 'night' ? `Đêm ${game.day} · Gọi vai` : `Ngày ${game.day} · ${game.stage === 'vote' ? 'Treo cổ' : 'Thảo luận'}` : step === 'count' ? 'Chuẩn bị ván Ma Sói' : step === 'roles' ? 'Chọn bộ vai' : 'Nhập tên người chơi'}</h2></div><span className="mod-save">{status}</span></div>
@@ -277,13 +295,13 @@ export function WerewolfModerator() {
       : game.stage === 'assign' || game.stage === 'night' ? <><div className="role-turn-hero" ><div className="role-turn-identity"><RoleMark role={turn!} size={32} large /><div><span className="role-turn-faction">{factionLabel[roleFaction(turn!)]} · Lượt {turnPosition}/{nightRoles.length}</span><h3>{roleLabel[turn!]}</h3></div></div><img className="role-illustration" src={`/art/roles/${turn}.webp`} alt="" /></div><p className="role-turn-tip"><strong>{actionLabel}</strong> · {roleTip[turn!]}</p>
         {combined ? <><div className="mod-step-block"><div className="mod-step-title"><span>1</span><div><strong>Ghi người giữ vai</strong><small>Chọn đúng {game.counts[turn!]} người cầm thẻ {roleLabel[turn!]}.</small></div></div><TargetGrid players={actors} selected={selectedActors} max={game.counts[turn!]} onToggle={id => { setSelectedActors(current => toggleId(current, id, game.counts[turn!])); setSelected([]); }} /></div>
           <div className="mod-step-block mod-action-block" ref={actionAnchor} data-action={actionLabel}><div className="mod-step-title"><span>2</span><div><strong>{firstActionAvailable ? actionLabel : 'Xác nhận và gọi tiếp'}</strong><small>{firstActionAvailable ? `Chọn người để ${actionLabel.toLocaleLowerCase('vi')}.` : 'Vai này chưa dùng kỹ năng trong đêm đầu.'}</small></div></div>
-            {firstActionAvailable && (selectedActors.length === game.counts[turn!] ? <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={selectTarget} showRole />}</> : <p className="small-note mod-step-wait">Chọn người giữ vai ở bước 1 để mở lựa chọn kỹ năng.</p>)}
+            {firstActionAvailable && (selectedActors.length === game.counts[turn!] ? <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={selectTarget} showRole effectRole={turn} potion={kind} />}</> : <p className="small-note mod-step-wait">Chọn người giữ vai ở bước 1 để mở lựa chọn kỹ năng.</p>)}
           </div>
           <div className="mod-actions">{firstActionAvailable && !firstActionRequired && <Button variant="secondary" disabled={selectedActors.length !== game.counts[turn!]} onClick={() => act(() => firstNightStep(game, selectedActors))}>Bỏ qua kỹ năng</Button>}
             {turn !== 'seer' && <Button disabled={selectedActors.length !== game.counts[turn!] || (firstActionAvailable && (selected.length !== choiceCount || (turn === 'witch' && kind === 'save' && !game.wolfTarget)))} onClick={() => act(() => firstNightStep(game, selectedActors, firstActionAvailable ? { targets: selected, kind: turn === 'witch' ? kind : undefined } : undefined))}>{firstActionAvailable ? `Xác nhận ${actionLabel}` : 'Ghi vai & gọi tiếp'}</Button>}</div>
           <p className="small-note">Người chưa được gắn vai sau lượt cuối sẽ là Dân làng. Không gọi lại các vai trong đêm 1.</p>
         </> : game.stage === 'assign' ? <><p>Chọn đúng {game.counts[turn!]} người cầm thẻ {roleLabel[turn!]}.</p><TargetGrid players={targetPlayers} selected={selected} max={game.counts[turn!]} onToggle={id => setSelected(current => toggleId(current, id, game.counts[turn!]))} /><Button className="full-width" disabled={selected.length !== game.counts[turn!]} onClick={() => act(() => nextSlot(assignRole(game, turn!, selected)))}>Ghi vai & gọi tiếp</Button></>
-        : <><p>{game.day === 1 && noAction ? 'Đêm đầu chỉ gọi để xác nhận vai; kỹ năng này chưa dùng.' : blocked ? 'Vai này đã bị Sói ác mộng khóa trong đêm.' : `Chọn người để ${actionLabel.toLocaleLowerCase('vi')}.`}</p>{!noAction && !blocked && <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={selectTarget} showRole />}</>}
+        : <><p>{game.day === 1 && noAction ? 'Đêm đầu chỉ gọi để xác nhận vai; kỹ năng này chưa dùng.' : blocked ? 'Vai này đã bị Sói ác mộng khóa trong đêm.' : `Chọn người để ${actionLabel.toLocaleLowerCase('vi')}.`}</p>{!noAction && !blocked && <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={selectTarget} showRole effectRole={turn} potion={kind} />}</>}
           <div className="mod-actions"><Button variant="secondary" onClick={() => act(() => nextSlot(game))}>Bỏ qua lượt</Button>{turn !== 'seer' && !noAction && !blocked && <Button disabled={selected.length !== choiceCount || (turn === 'witch' && kind === 'save' && !game.wolfTarget)} onClick={() => act(() => nextSlot(nightAction(game, { targets: selected, kind: turn === 'witch' ? kind : undefined })))}>Xác nhận {actionLabel}</Button>}</div></>}
       </> : game.stage === 'day' ? <ModeratorMorning game={game} remaining={timerLeft} onUpdate={next=>update(next,false)} onStart={(seconds,duration)=>timer(seconds/60,duration)} onHang={id=>act(()=>hang(beginVote(game),id))} /> : <HangingChoice game={game} onCommit={id => act(() => hang(game, id))} />}
       {undo.length > 0 && <Button variant="ghost" size="sm" onClick={() => { const previous = undo.at(-1)!; const stack = undo.slice(0, -1); setGame(previous); setUndo(stack); persist(previous, stack); setSelected([]); setSelectedActors([]); }}><ArrowLeft size={16} /> Hoàn tác bước vừa chốt</Button>}

@@ -1,0 +1,16 @@
+.tile-vfx{position:absolute;inset:0;overflow:hidden;pointer-events:none;contain:paint}
+.tile-vfx-particle{position:absolute;left:var(--particle-x);top:var(--particle-y);width:var(--particle-size);height:var(--particle-size);background:currentColor;opacity:0;pointer-events:none}
+.tile-vfx-claws .tile-vfx-particle{border-radius:50% 15% 45% 20%;background:#df4d56;box-shadow:0 0 3px #b42b3a}
+.tile-vfx-mist .tile-vfx-particle{border-radius:45% 55% 60% 40%;filter:blur(7px);background:#bf7ff2}
+.tile-vfx-impact .tile-vfx-particle{height:2px;width:14px;background:#ffda9b}
+.tile-vfx-souls .tile-vfx-particle,.tile-vfx-heal .tile-vfx-particle{border-radius:50%;height:calc(var(--particle-size)*1.7);background:#d7eaff;box-shadow:0 0 5px #c5ddff}
+.tile-vfx-heal .tile-vfx-particle{background:#9affc1;box-shadow:0 0 4px #7df1ac}
+.tile-vfx-shield .tile-vfx-particle,.tile-vfx-seal .tile-vfx-particle{clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%)}
+.tile-vfx-hearts .tile-vfx-particle{width:12px;height:12px;background:#ffa3c5;clip-path:polygon(50% 22%,65% 5%,85% 5%,100% 25%,100% 45%,50% 95%,0 45%,0 25%,15% 5%,35% 5%)}
+.tile-vfx-oil .tile-vfx-particle{border-radius:58% 42% 60% 35%;background:#030604;border:1px solid #b09a6e55}
+.tile-vfx-ring{position:absolute;right:10px;top:50%;margin-top:-20px;width:40px;height:40px;border:1px solid currentColor;border-radius:50%;opacity:0}
+.tile-vfx-mist .tile-vfx-ring{border-color:#cd8cff;filter:blur(1px)}
+.tile-vfx-shield .tile-vfx-ring{border-color:#94e5b3;border-width:2px}
+.tile-vfx-crosshair{position:absolute;width:48px;height:48px;right:4px;top:50%;margin-top:-24px;fill:none;stroke:#edc88d;stroke-width:1.3;animation:tile-lock .6s ease-out both}
+@keyframes tile-lock{from{transform:rotate(-30deg) scale(1.7);opacity:0}to{transform:rotate(0) scale(1);opacity:.6}}
+@media(prefers-reduced-motion:reduce){.tile-vfx{display:none}.tile-vfx *{animation:none!important}}

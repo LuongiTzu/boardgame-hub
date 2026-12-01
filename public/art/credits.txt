@@ -23,3 +23,20 @@ arsonist — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesn
 cupid — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/portraits/elves/archer+female.webp
 day — Kathrin Polikeit(Kitty) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/story/landscape-bridge_sun.webp
 night — Emilien Rotival(LordBob) — GNU GPL v2+ — https://github.com/wesnoth/wesnoth/blob/1.18/data/core/images/story/swamp-01.webp
+
+Selection effect icons — Lorc / Game-icons.net, CC BY 3.0.
+License: https://creativecommons.org/licenses/by/3.0/
+Original SVG files bundled unchanged; displayed with colored masks and Motion animations.
+https://game-icons.net/1x1/lorc/claw-slashes.html
+https://game-icons.net/1x1/lorc/checked-shield.html
+https://game-icons.net/1x1/lorc/reticule.html
+https://game-icons.net/1x1/lorc/poison-bottle.html
+Motion (MIT): https://github.com/motiondivision/motion — https://motion.dev/docs/animate
+
+Werewolf Nakama — majiayu000 and repository contributors.
+https://github.com/majiayu000/werewolf-nakama/blob/f6a9fe706f3b0261cdbb66bcd3773782b5e78499/client/src/components/DeathEffect.tsx
+BloodSplatter, PoisonMist, BulletImpact and SoulParticles are copied and adapted
+for name tiles under permission confirmed by the BoardGameWithLu owner on 2026-12-01.
+Changes: Motion import, span elements, exports, clipped/scaled container and
+shorter SoulParticle travel/time. Full provenance: vendor/werewolf-nakama/NOTICE.txt.
+The upstream code has no general public license; this is not a license grant.

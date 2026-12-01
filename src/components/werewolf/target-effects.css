@@ -1,0 +1,31 @@
+.mod-flat .target.has-target-fx,.mod-flat .potion{position:relative;isolation:isolate;overflow:hidden}
+.mod-flat .target.has-target-fx{padding-right:56px}
+.mod-shell.mod-flat .target.has-target-fx>.role-mark{position:absolute;right:12px;top:50%;transform:translateY(-50%)}
+.mod-shell.mod-flat .target.has-target-fx.selected>.role-mark{visibility:hidden}
+.mod-shell.mod-flat .target.has-target-fx.selected{animation:none}
+.mod-flat .target.has-target-fx.selected:after{display:none}
+.mod-flat .target.has-target-fx>span:not(.target-fx),.mod-flat .target.has-target-fx>small,.mod-flat .potion>span:not(.target-fx),.mod-flat .potion>small{position:relative;z-index:2}
+.target-fx{--fx-color:#c9b6e9;position:absolute!important;inset:0;z-index:1;pointer-events:none;overflow:hidden;contain:paint;color:var(--fx-color)}
+.target-fx-icon{position:absolute;right:12px;top:50%;margin-top:-17px;width:34px;height:34px;display:grid;place-items:center;color:var(--fx-color)}
+.target-fx-art{background:var(--fx-color);mask:var(--fx-art) center/contain no-repeat;-webkit-mask:var(--fx-art) center/contain no-repeat}
+.target-fx-wash{position:absolute;inset:0;background:var(--fx-color);opacity:.1}
+.target-fx-wolf{--fx-color:#f38177}
+.target-fx-wolf .target-fx-icon{inset:0;margin:0;width:100%;height:100%;mask-size:100% 100%;-webkit-mask-size:100% 100%;opacity:.5}
+.target-fx-guard,.target-fx-save{--fx-color:#8ee6b2}
+.target-fx-guard .target-fx-icon{filter:drop-shadow(0 0 5px #62d894)}
+.target-fx-hunter,.target-fx-bounty{--fx-color:#f1c477}
+.target-fx-poison,.target-fx-elderWolf,.target-fx-nightmare{--fx-color:#c79bff}
+.target-fx-seer,.target-fx-detective{--fx-color:#9edaff}
+.target-fx-cupid{--fx-color:#ffa4cb}
+.target-fx-shaman{--fx-color:#93e4e1}
+.target-fx-medium,.target-fx-graveWolf{--fx-color:#dce6ff}
+.target-fx-arsonist{--fx-color:#b5a47b}
+.target-fx-nightmare .target-fx-wash{background:#050208;opacity:.5!important;animation:target-darkness .65s both}
+.target-fx-seal{position:absolute;right:4px;top:50%;margin-top:-24px;width:48px;height:48px;border:1px dashed currentColor;border-radius:50%;animation:target-seal .65s both}
+.target-fx-cupid .target-fx-icon{animation:target-heart .65s both}
+.target-fx-heart-link{position:absolute;right:46px;top:50%;height:1px;width:25px;background:currentColor;transform-origin:right;animation:target-connect .6s both}
+@keyframes target-darkness{from{clip-path:inset(0 50%)}to{clip-path:inset(0)}}
+@keyframes target-seal{from{transform:rotate(-120deg) scale(.4);opacity:0}to{transform:rotate(0) scale(1);opacity:.7}}
+@keyframes target-heart{0%,100%{scale:1}35%{scale:1.2}65%{scale:.9}}
+@keyframes target-connect{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.target-fx *{animation:none!important}}
