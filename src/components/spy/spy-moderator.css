@@ -1,0 +1,25 @@
+.spy-moderator{max-width:1000px;margin:0 auto 40px;--spy-accent:#cfb1ed}
+.spy-moderator button,.spy-moderator input,.spy-moderator select,.spy-moderator textarea{border-radius:0}
+.spy-section{padding:22px 0;border-bottom:1px solid #ffffff24}
+.spy-section h2,.spy-section h3{margin:0 0 16px}
+.spy-section p{font-size:.95rem}
+.spy-role-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.spy-role-counts label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:2px solid var(--spy-accent);font-size:.9rem}
+.spy-role-counts input{width:64px;min-width:0;text-align:center;margin:0}
+.spy-role-civilian{--spy-accent:#acd4a6}.spy-role-spy{--spy-accent:#ce9bea}.spy-role-white{--spy-accent:#edf1eb}
+.spy-actions{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.spy-actions .button{white-space:normal}
+.spy-moderator .spy-roster{margin-top:14px;gap:0}
+.spy-moderator .spy-roster li{border-radius:0;background:none;border-bottom:1px solid #ffffff18;padding:10px 0;justify-content:space-between}
+.spy-roster label,.spy-check{display:flex;align-items:center;gap:12px;margin:0;cursor:pointer}
+.spy-roster label{flex:1;min-width:0}.spy-roster label span{overflow-wrap:anywhere}
+.spy-roster input[type=checkbox],.spy-check input[type=checkbox]{width:20px;height:20px;min-height:20px;margin:0;flex-shrink:0;accent-color:var(--spy-accent)}
+.spy-roster strong{font-size:.85rem;white-space:nowrap}
+.spy-time-settings,.spy-word-pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.spy-presets{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.spy-presets button{padding:8px 12px;background:#202b28;color:#dee6dc;border:1px solid #536258;min-height:44px;font-size:.85rem}
+.spy-presets button[aria-pressed=true]{border-color:var(--spy-accent);color:var(--spy-accent)}
+.spy-timer{padding:20px 0;border-top:1px solid #ffffff24}
+.spy-clock{font-size:clamp(3rem,12vw,5rem);font-variant-numeric:tabular-nums;line-height:1.2;color:#e7eddd}
+.spy-timer p{color:#b7c8b7;font-size:.85rem;margin:8px 0}
+@media(max-width:600px){.spy-role-counts{grid-template-columns:1fr;gap:0}.spy-time-settings,.spy-word-pair{grid-template-columns:1fr;gap:12px}.spy-section{padding:18px 0}.spy-section h2{font-size:1.5rem}}
