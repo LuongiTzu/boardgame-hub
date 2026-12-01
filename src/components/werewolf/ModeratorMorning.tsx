@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { Pause, Play, RotateCcw, Sun } from 'lucide-react';
 import type { ModeratorGame } from '../../../shared/games/werewolf-moderator';
 import { Button } from '../ui/button';
+import { HangingChoice } from './HangingChoice';
 
-export function ModeratorMorning({game, remaining, onUpdate, onStart, onVote}: {
+export function ModeratorMorning({game, remaining, onUpdate, onStart, onHang}: {
   game: ModeratorGame; remaining: number; onUpdate: (game: ModeratorGame) => void;
-  onStart: (seconds: number, duration: number) => void; onVote: () => void;
+  onStart: (seconds: number, duration: number) => void; onHang: (id: string | null) => void;
 }) {
   const [minutes, setMinutes] = useState(Math.floor(game.timer.duration / 60));
   const [seconds, setSeconds] = useState(game.timer.duration % 60);
@@ -27,6 +28,7 @@ export function ModeratorMorning({game, remaining, onUpdate, onStart, onVote}: {
       {game.counts.arsonist > 0 && <p>Đã tẩm dầu: {game.players.filter(p=>p.alive&&game.oiled.includes(p.id)).length}/{game.players.filter(p=>p.alive).length} người còn sống.</p>}
       {game.deathsLastNight.some(id=>game.players.find(p=>p.id===id)?.role==='arsonist') && <p>Kẻ tẩm dầu đã chết.</p>}
     </div>
+    <HangingChoice game={game} onCommit={onHang} />
     <section className="discussion-clock"><h3>Thảo luận buổi sáng</h3>
       <div className="clock-display" role="timer">{String(Math.floor(display/60)).padStart(2,'0')}<span>:</span>{String(display%60).padStart(2,'0')}</div>
       <p className="clock-state">{running?'ĐANG CHẠY':remaining===0?'HẾT GIỜ':remaining<game.timer.duration*1000?'ĐÃ TẠM DỪNG':'SẴN SÀNG'}</p>
@@ -35,6 +37,6 @@ export function ModeratorMorning({game, remaining, onUpdate, onStart, onVote}: {
       {!valid && <p role="alert">Chọn thời gian từ 1 giây đến 60 phút.</p>}
       <div className="clock-controls">{running?<Button className="clock-pause" onClick={()=>onUpdate({...game,timer:{...game.timer,deadline:undefined,remaining}})}><Pause size={18}/> Tạm dừng</Button>:<Button disabled={!valid} className="clock-start" onClick={()=>onStart(remaining>0?remaining/1000:game.timer.duration,game.timer.duration)}><Play size={18}/>{remaining>0&&remaining<game.timer.duration*1000?'Tiếp tục':'Bắt đầu'}</Button>}
         <Button variant="secondary" className="clock-reset" onClick={()=>onUpdate({...game,timer:{...game.timer,deadline:undefined,remaining:game.timer.duration*1000,rang:false}})}><RotateCcw size={18}/> Reset</Button></div>
-    </section><Button className="full-width vote-next" onClick={onVote}>Chuyển sang biểu quyết</Button>
+    </section>
   </>;
 }

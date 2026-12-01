@@ -56,6 +56,7 @@
 .morning-result h3{font-size:1.8rem;line-height:1.25}
 .morning-deaths{list-style:none;margin:0;padding:0}.morning-deaths li{display:flex;justify-content:space-between;gap:16px;font-size:1.4rem;padding:12px 0;border-bottom:1px solid #ffffff20;color:#f4c4b6}.morning-deaths li span{font-size:.85rem;color:#bfaaa2}
 .discussion-clock{padding:28px 0;max-width:560px;margin:auto}
+.hanging-choice{padding:24px 0;border-bottom:1px solid #ffffff25}
 .clock-display{font:500 clamp(3.8rem,12vw,6rem)/1.2 ui-monospace,monospace;text-align:center;letter-spacing:-.06em;color:#edf3e8;font-variant-numeric:tabular-nums}
 .clock-display span{color:#799383}.clock-state{text-align:center;font-size:.74rem;letter-spacing:.16em;margin:10px 0 24px}
 .clock-presets{display:flex;gap:8px;justify-content:center}.clock-presets button{border:1px solid #647467;padding:10px 16px;background:none;color:#e6ecdf;min-height:44px}.clock-presets button[aria-pressed=true]{border-color:#caeaa2;background:#364833}

@@ -6,7 +6,14 @@ export const wolfRoles: MRole[] = ['wolf','elderWolf','nightmare','graveWolf'];
 export const thirdRoles: MRole[] = ['fool','bounty','arsonist','cupid'];
 export type MPlayer = {id:string;name:string;role?:MRole;alive:boolean;lives:number;converted:boolean};
 export type MStage = 'assign'|'night'|'day'|'vote'|'ended';
+export type EffectKind = 'assign'|'bite'|'curse'|'block'|'reveal'|'protect'|'shield'|'aim'|'drag'|'save'|'poison'|'seer'|'convert'|'life'|'seal'|'compare'|'mark'|'bountyProgress'|'oil'|'pair'|'heartbreak'|'death'|'hang'|'win'|'immune';
+export type ModeratorEffect = {
+  id: string; kind: EffectKind; title: string;
+  targets: { id: string; name: string }[];
+  role?: MRole; revealedRole?: MRole; detail?: string; hold?: boolean;
+};
 export type ModeratorGame = {
+  effects?: ModeratorEffect[];
   seerReveal?: { name: string; wolf: boolean };
   id:string; stage:MStage; day:number; slot:number; players:MPlayer[]; counts:Record<MRole,number>; firstNightCombined?:boolean;
   actions:Record<string,unknown>; used:{nightmare:number;grave:boolean;save:boolean;poison:boolean};
@@ -63,19 +70,31 @@ export function activeSlot(g:ModeratorGame,r:MRole):boolean{
   if(r==='wolf')return g.players.some(p=>p.alive&&faction(g,p)==='wolf');
   return g.players.some(p=>p.role===r&&p.alive);
 }
-function advance(g:ModeratorGame){while(g.slot<roleOrder.length&&!activeSlot(g,roleOrder[g.slot]))g.slot++;if(g.slot>=roleOrder.length){g.stage='day';g.slot=0;resolveNight(g);}}
+function advance(g:ModeratorGame){while(g.slot<roleOrder.length&&!activeSlot(g,roleOrder[g.slot]))g.slot++;if(g.slot>=roleOrder.length){g.slot=0;resolveNight(g);}}
 function player(g:ModeratorGame,id:string){const p=g.players.find(x=>x.id===id);if(!p)throw Error('Không tìm thấy người chơi.');return p;}
+function effect(g: ModeratorGame, kind: EffectKind, ids: string[], title: string, options: Partial<Pick<ModeratorEffect, 'role'|'revealedRole'|'detail'|'hold'>> = {}) {
+  (g.effects ??= []).push({ id: crypto.randomUUID(), kind, title, targets: ids.map(id => ({ id, name: player(g, id).name })), ...options });
+}
+function victoryEffect(g: ModeratorGame) {
+  if (!g.winner) return;
+  const role = allRoles.find(r => roleLabel[r] === g.winner);
+  effect(g, 'win', [], `${g.winner} chiến thắng`, { role, hold: true });
+}
 function eligible(g:ModeratorGame,id:string,allowDead=false){const p=player(g,id);if(!allowDead&&!p.alive)throw Error('Người chơi đã chết.');if(!allowDead&&g.shamanTarget===id)throw Error('Người này được Thầy pháp bảo vệ trong đêm.');return p;}
-function kill(g:ModeratorGame,id:string,source:'wolf'|'other'|'vote',visited=new Set<string>()){
+function kill(g:ModeratorGame,id:string,source:'wolf'|'other'|'vote',visited=new Set<string>(), cause?: { kind: 'drag'|'heartbreak'; from: string }){
   if(visited.has(id))return;visited.add(id);const p=player(g,id);if(!p.alive)return;
   if(g.stage==='night'&&source!=='vote'&&g.shamanTarget===id)return;
-  if(source==='wolf'&&(p.role==='arsonist'||p.role==='bounty'||g.guarded===id||g.shamanTarget===id))return;
-  if(source==='wolf'&&p.role==='halfWolf'&&!p.converted){p.converted=true;g.log.push(`${p.name} đã chuyển sang phe Sói.`);return;}
-  if(p.lives>1){p.lives--;g.log.push(`${p.name} mất một mạng.`);return;}
+  if(source==='wolf'&&(p.role==='arsonist'||p.role==='bounty'||g.guarded===id||g.shamanTarget===id)){
+    effect(g, g.guarded===id?'shield':'immune', [id], g.guarded===id?'CHẶN ĐƯỢC SÓI CẮN':'KHÔNG BỊ SÓI GIẾT');return;
+  }
+  if(source==='wolf'&&p.role==='halfWolf'&&!p.converted){p.converted=true;g.log.push(`${p.name} đã chuyển sang phe Sói.`);effect(g,'convert',[id],'ĐÃ HÓA SÓI',{role:'halfWolf'});return;}
+  if(p.lives>1){p.lives--;g.log.push(`${p.name} mất một mạng.`);effect(g,'life',[id],`CÒN ${p.lives} MẠNG`,{role:'elder'});return;}
   p.alive=false;if(g.stage==='night'&&source!=='vote')g.deathsThisNight.push(id);g.log.push(`${p.name} đã chết.`);
+  effect(g, cause?.kind ?? (source==='vote'?'hang':'death'), cause?[cause.from,id]:[id], cause?.kind==='drag'?'BỊ KÉO THEO':cause?.kind==='heartbreak'?'CHẾT THEO NGƯỜI YÊU':source==='vote'?'BỊ TREO CỔ':'ĐÃ CHẾT');
+  if(g.bountyTargets.includes(id))effect(g,'bountyProgress',[id],'MỤC TIÊU ĐÃ CHẾT',{detail:`${g.bountyTargets.filter(target=>!player(g,target).alive).length}/${g.bountyTargets.length} mục tiêu`});
   if(p.role==='arsonist')g.log.push('Kẻ tẩm dầu đã chết — quản trò cần báo công khai.');
-  if(source!=='vote'&&p.role==='hunter'&&g.hunterTarget)kill(g,g.hunterTarget,'other',visited);
-  if(g.lovers?.includes(id))kill(g,g.lovers.find(x=>x!==id)!,'other',visited);
+  if(source!=='vote'&&p.role==='hunter'&&g.hunterTarget)kill(g,g.hunterTarget,'other',visited,{kind:'drag',from:id});
+  if(g.lovers?.includes(id))kill(g,g.lovers.find(x=>x!==id)!,'other',visited,{kind:'heartbreak',from:id});
 }
 export function winner(g:ModeratorGame,lynched?:string):string|undefined{
   if(lynched&&player(g,lynched).role==='fool')return 'Thằng khờ';
@@ -93,12 +112,13 @@ function resolveNight(g:ModeratorGame){
   if(g.wolfTarget)kill(g,g.wolfTarget,'wolf');
   g.deathsLastNight=[...g.deathsThisNight];g.deathsThisNight=[];
   g.log.push(`Sáng ngày ${g.day}: ${g.deathsLastNight.length?g.deathsLastNight.map(id=>player(g,id).name).join(', ')+' đã chết.':'Không ai chết.'}`);
-  const w=winner(g);if(w){g.winner=w;g.stage='ended';}else {g.stage='day';g.timer={duration:180,remaining:180000,rang:false};}
+  const w=winner(g);if(w){g.winner=w;g.stage='ended';victoryEffect(g);}else {g.stage='day';g.timer={duration:180,remaining:180000,rang:false};}
 }
 export function assignRole(g:ModeratorGame,role:MRole,ids:string[]):ModeratorGame{
   if(g.stage!=='assign'||slotRole(g)!==role)throw Error('Chưa đến lượt gắn vai này.');
   if(ids.length!==g.counts[role]||new Set(ids).size!==ids.length)throw Error(`Cần chọn đúng ${g.counts[role]} người cho ${roleLabel[role]}.`);
   const n=structuredClone(g);for(const id of ids){const p=player(n,id);if(p.role&&p.role!==role)throw Error(`${p.name} đã có vai khác.`);p.role=role;if(role==='elder')p.lives=2;}
+  effect(n,'assign',ids,roleLabel[role],{role});
   n.updatedAt=Date.now();return n;
 }
 export function nextSlot(g:ModeratorGame):ModeratorGame{
@@ -109,6 +129,7 @@ export function nextSlot(g:ModeratorGame):ModeratorGame{
   if(n.slot===roleOrder.length&&n.stage==='assign'){
     const remaining=n.players.filter(p=>!p.role);if(remaining.length!==n.counts.villager)throw Error('Số người chưa gắn vai không khớp cấu hình.');
     for(const p of remaining)p.role='villager';
+    if(remaining.length)effect(n,'assign',remaining.map(p=>p.id),'DÂN LÀNG',{role:'villager'});
     if(n.firstNightCombined){n.stage='night';resolveNight(n);}else{n.stage='night';n.slot=0;advance(n);}
   }else if(n.stage==='night')advance(n);
   n.updatedAt=Date.now();return n;
@@ -116,6 +137,7 @@ export function nextSlot(g:ModeratorGame):ModeratorGame{
 export function nightAction(g:ModeratorGame,input:{targets?:string[];kind?:string}):ModeratorGame{
   if(g.stage!=='night')throw Error('Chưa đến lượt hành động.');
   const n=structuredClone(g),role=slotRole(n)!;
+  const effectStart=n.effects?.length??0;
   const actor=n.players.find(p=>p.alive&&(p.role===role||(role==='wolf'&&faction(n,p)==='wolf'))&&n.blocked!==p.id);
   if(!actor)throw Error('Vai này không còn sống.');
   const ids=input.targets??[];if(new Set(ids).size!==ids.length)throw Error('Không thể chọn trùng người.');
@@ -132,7 +154,11 @@ export function nightAction(g:ModeratorGame,input:{targets?:string[];kind?:strin
     case 'graveWolf':if(ids.length!==1||!n.deathsLastNight.includes(ids[0]))throw Error('Chỉ chọn một người chết đêm trước.');n.discoveries.push(`Sói huyệt: ${player(n,ids[0]).name} là ${roleLabel[player(n,ids[0]).role!]}.`);n.used.grave=true;break;
     case 'wolf':need(1);if(faction(n,player(n,ids[0]))==='wolf')throw Error('Sói không chọn đồng đội.');n.wolfTarget=ids[0];break;
     case 'guard':need(1);if(ids[0]===n.previousGuard)throw Error('Không bảo vệ cùng người hai đêm liền.');n.guarded=ids[0];break;
-    case 'hunter':need(1);n.hunterTarget=ids[0];break;
+    case 'hunter':
+      need(1);
+      if (ids[0] === actor.id) throw Error('Thợ săn không thể kéo theo chính mình.');
+      n.hunterTarget = ids[0];
+      break;
     case 'witch':{
       if(input.kind==='save'){if(n.used.save||!n.wolfTarget)throw Error('Không thể dùng bình cứu.');n.used.save=true;n.wolfTarget=undefined;}
       else if(input.kind==='poison'){if(n.used.poison)throw Error('Đã dùng bình độc.');need(1);n.used.poison=true;if(n.firstNightCombined&&n.day===1)n.actions.firstNightPoison=ids[0];else kill(n,ids[0],'other');}
@@ -144,7 +170,26 @@ export function nightAction(g:ModeratorGame,input:{targets?:string[];kind?:strin
     case 'medium':if(ids.length!==1||player(n,ids[0]).alive)throw Error('Chỉ gọi một người đã chết.');n.discoveries.push(`Kẻ gọi hồn: ${player(n,ids[0]).name} là ${roleLabel[player(n,ids[0]).role!]}.`);break;
     default:throw Error('Vai này không có hành động.');
   }
+  actionEffect(n,role,ids,input.kind,g.wolfTarget);
+  // Present the committed skill before any resulting deaths or chain reactions.
+  const action=n.effects!.pop()!;
+  n.effects!.splice(effectStart,0,action);
   n.log.push(`Đêm ${n.day}: ${roleLabel[role]} đã thực hiện hành động.`);n.updatedAt=Date.now();return n;
+}
+function actionEffect(g: ModeratorGame, role: MRole, ids: string[], kind?: string, bitten?: string) {
+  const simple: Partial<Record<MRole, [EffectKind,string]>> = {
+    wolf:['bite','BỊ SÓI CẮN'],elderWolf:['curse','BỊ YỂM BÙA'],nightmare:['block','KHÓA KỸ NĂNG'],
+    guard:['protect','ĐƯỢC BẢO VỆ'],hunter:['aim','MỤC TIÊU KÉO THEO'],shaman:['seal','BỊ PHONG ẤN'],
+    bounty:['mark','ĐÁNH DẤU MỤC TIÊU'],arsonist:['oil','ĐÃ BỊ TẨM DẦU'],cupid:['pair','ĐÃ GHÉP ĐÔI'],
+  };
+  if(role==='seer')effect(g,'seer',ids,faction(g,player(g,ids[0]),true)==='wolf'?'Đây là Sói':'Đây không phải Sói',{role,hold:true});
+  else if(role==='detective')effect(g,'compare',ids,faction(g,player(g,ids[0]),true)===faction(g,player(g,ids[1]),true)?'CÙNG PHE':'KHÁC PHE',{role,hold:true});
+  else if(role==='graveWolf'||role==='medium')effect(g,'reveal',ids,roleLabel[player(g,ids[0]).role!],{role,revealedRole:player(g,ids[0]).role,hold:true});
+  else if(role==='witch')effect(g,kind==='save'?'save':'poison',kind==='save'?[bitten!]:ids,kind==='save'?'ĐƯỢC CỨU':'TRÚNG ĐỘC',{role});
+  else {
+    const entry=simple[role]!;
+    effect(g,entry[0],ids,entry[1],{role,detail:role==='wolf'?'Chờ kết quả cuối đêm':role==='hunter'?'Chỉ kéo theo khi Thợ săn bị giết':role==='arsonist'?`${g.players.filter(p=>p.alive&&g.oiled.includes(p.id)).length}/${g.players.filter(p=>p.alive).length} người sống đã bị tẩm dầu`:undefined});
+  }
 }
 export const firstNightActionRoles: readonly MRole[]=['cupid','bounty','elderWolf','wolf','guard','hunter','witch','arsonist','seer'];
 export function firstNightStep(g:ModeratorGame,actorIds:string[],input?:{targets?:string[];kind?:string}):ModeratorGame{
@@ -153,13 +198,13 @@ export function firstNightStep(g:ModeratorGame,actorIds:string[],input?:{targets
   if(['cupid','bounty','wolf'].includes(role)&&!input)throw Error(`${roleLabel[role]} cần thực hiện kỹ năng trong đêm đầu.`);
   if(input&&!firstNightActionRoles.includes(role))throw Error(`${roleLabel[role]} chưa dùng kỹ năng trong đêm đầu.`);
   let n=assignRole(g,role,actorIds);
-  if(input){n.stage='night';n=nightAction(n,input);n.stage='assign';}
+  if(input){n.effects?.pop();n.stage='night';n=nightAction(n,input);n.stage='assign';}
   return nextSlot(n);
 }
 export function hang(g:ModeratorGame,id:string|null):ModeratorGame{
   if(g.stage!=='vote')throw Error('Chưa đến lượt biểu quyết.');const n=structuredClone(g);
   if(id){if(!player(n,id).alive)throw Error('Người chơi đã chết.');kill(n,id,'vote');n.log.push(`${player(n,id).name} bị treo cổ.`);}else n.log.push('Hủy treo cổ: không ai bị loại.');
-  const w=winner(n,id??undefined);if(w){n.stage='ended';n.winner=w;}else{n.day++;n.stage='night';n.slot=0;n.cursed=undefined;n.blocked=undefined;n.shamanTarget=undefined;n.wolfTarget=undefined;n.previousGuard=n.guarded;n.guarded=undefined;advance(n);}
+  const w=winner(n,id??undefined);if(w){n.stage='ended';n.winner=w;victoryEffect(n);}else{n.day++;n.stage='night';n.slot=0;n.cursed=undefined;n.blocked=undefined;n.shamanTarget=undefined;n.wolfTarget=undefined;n.previousGuard=n.guarded;n.guarded=undefined;advance(n);}
   n.updatedAt=Date.now();return n;
 }
 export function beginVote(g:ModeratorGame){if(g.stage!=='day')throw Error('Chưa đến lúc biểu quyết.');const n=structuredClone(g);n.stage='vote';n.updatedAt=Date.now();return n;}

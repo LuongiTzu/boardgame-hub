@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import './werewolf/moderator-flat.css';
 import { ArrowLeft, Eye, EyeOff, RotateCcw, Shield, Users } from 'lucide-react';
 import { ModeratorMorning } from './werewolf/ModeratorMorning';
+import { HangingChoice } from './werewolf/HangingChoice';
+import { RoleEffect } from './werewolf/RoleEffect';
 import { db, type HostDraft } from '../lib/db';
 import { Button } from './ui/button';
 import {
   activeSlot, assignRole, balanceWarnings, beginVote, createModeratorGame, faction,
   firstNightActionRoles, firstNightStep, hang, nightAction, nextSlot, roleLabel,
-  roleOrder, slotRole, suggestRoles, validateSetup, voteResult,
-  type MPlayer, type MRole, type ModeratorGame,
+  roleOrder, slotRole, suggestRoles, validateSetup,
+  type MPlayer, type MRole, type ModeratorGame, type ModeratorEffect,
 } from '../../shared/games/werewolf-moderator';
 import { factionLabel, roleFaction, RoleMark, RoleName, roleThemeStyle, type RoleFaction } from './werewolf/RoleVisual';
 
@@ -86,23 +88,6 @@ function WitchChoices({ game, kind, setKind }: { game: ModeratorGame; kind: 'sav
     </button>
   </div>;
 }
-function VotePanel({ game, showRoles, onCommit }: { game: ModeratorGame; showRoles: boolean; onCommit: (id: string | null) => void }) {
-  const [votes, setVotes] = useState<Record<string, number>>({});
-  const [blank, setBlank] = useState(0);
-  let result: string | null = null;
-  let error = '';
-  try { result = voteResult(game, votes, blank); } catch (cause) { error = cause instanceof Error ? cause.message : 'Số phiếu không hợp lệ.'; }
-  const target = game.players.find(player => player.id === result);
-  return <><h3><Users size={18} /> Kết quả biểu quyết</h3><p>Nhập số phiếu từng người còn sống và phiếu trắng. Mỗi người có tối đa một phiếu.</p>
-    <div className="vote-list">{game.players.filter(player => player.alive).map(player => <label key={player.id}>
-      <span className="vote-name">{showRoles && player.role && <RoleMark role={player.role} size={17} />}{player.name}</span>
-      <input aria-label={`Phiếu cho ${player.name}`} type="number" min="0" max={game.players.filter(p => p.alive).length} value={votes[player.id] ?? 0} onChange={event => setVotes(current => ({ ...current, [player.id]: Number(event.target.value) }))} />
-    </label>)}<label><span className="vote-name">Phiếu trắng</span><input aria-label="Phiếu trắng" type="number" min="0" value={blank} onChange={event => setBlank(Number(event.target.value))} /></label></div>
-    {error && <div className="notice" role="alert">{error}</div>}
-    <div className="notice">{target ? `${target.name} có số phiếu cao nhất và sẽ bị treo cổ.` : 'Hòa phiếu cao nhất, phiếu trắng nhiều hơn người dẫn đầu, hoặc không có phiếu: không treo ai. Phiếu trắng bằng người dẫn đầu duy nhất vẫn treo người đó.'}</div>
-    <Button className="full-width" disabled={!!error} onClick={() => onCommit(result)}>{target ? `Xác nhận treo ${target.name}` : 'Xác nhận không treo ai'}</Button>
-  </>;
-}
 function FactionNotes({ game }: { game: ModeratorGame }) {
   const unknown = game.players.filter(player => !player.role);
   return <aside className="mod-notes">
@@ -118,7 +103,14 @@ function FactionNotes({ game }: { game: ModeratorGame }) {
       })}
       {unknown.length > 0 && <p className="small-note">Chưa ghi vai: {unknown.map(player => player.name).join(', ')}. Người còn lại sau đêm đầu sẽ là Dân làng.</p>}
     </section>
-    {(game.discoveries.length > 0 || game.counts.arsonist > 0) && <section className="panel"><h3>Thông tin kỹ năng</h3>
+    {(game.discoveries.length > 0 || game.counts.arsonist > 0 || game.bountyTargets.length > 0) && <section className="panel"><h3>Thông tin kỹ năng</h3>
+      {game.bountyTargets.length > 0 && <div className="bounty-progress">
+        <p>Thợ săn tiền thưởng: {game.bountyTargets.filter(id => !game.players.find(p => p.id === id)?.alive).length}/{game.bountyTargets.length} mục tiêu đã chết</p>
+        <ul>{game.bountyTargets.map(id => {
+          const target = game.players.find(p => p.id === id)!;
+          return <li key={id}>{target.alive ? target.name : <s>{target.name}</s>} · {target.alive ? 'Còn sống' : 'Đã chết'}</li>;
+        })}</ul>
+      </div>}
       {game.discoveries.slice(-8).map((item, index) => <p key={`${index}-${item}`}>{item}</p>)}
       {game.counts.arsonist > 0 && <p>Kẻ tẩm dầu: {game.players.filter(p => p.alive && game.oiled.includes(p.id)).length}/{Math.max(0, game.players.filter(p => p.alive).length - (game.players.some(p => p.role === 'arsonist' && p.alive) ? 1 : 0))} người khác còn sống đã bị tẩm.</p>}
     </section>}
@@ -145,6 +137,11 @@ export function WerewolfModerator() {
   const actionAnchor = useRef<HTMLDivElement>(null);
   const saveQueue = useRef(Promise.resolve());
   const audio = useRef<AudioContext | undefined>(undefined);
+  const pendingEffect: ModeratorEffect | undefined = game?.effects?.[0] ?? (game?.seerReveal ? {
+    id: 'legacy-seer', kind: 'seer', role: 'seer', hold: true,
+    title: game.seerReveal.wolf ? 'Đây là Sói' : 'Đây không phải Sói',
+    targets: [{ id: 'legacy-target', name: game.seerReveal.name }],
+  } : undefined);
 
   const persist = (next: ModeratorGame, stack: ModeratorGame[]) => {
     saveQueue.current = saveQueue.current.catch(() => {}).then(async () => { await db.moderatorRuns.put({ id: 'werewolf', game: next, undo: stack }); });
@@ -155,6 +152,7 @@ export function WerewolfModerator() {
     setGame(next); setUndo(stack); setError(''); setStatus('Đang lưu…'); persist(next, stack);
   };
   const act = (action: () => ModeratorGame) => {
+    if (pendingEffect) return;
     try { update(action()); setSelected([]); setSelectedActors([]); setKind('save'); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Không xử lý được thao tác.'); }
   };
@@ -182,9 +180,10 @@ export function WerewolfModerator() {
 
   useEffect(() => {
     setShowRoles(false);
+    if (pendingEffect) return;
     const frame = requestAnimationFrame(() => turnAnchor.current?.scrollIntoView({behavior:'instant',block:'start'}));
     return () => cancelAnimationFrame(frame);
-  }, [step, game?.id, game?.stage, game?.slot, game?.day]);
+  }, [step, game?.id, game?.stage, game?.slot, game?.day, !!pendingEffect]);
   useEffect(() => {
     if(game?.stage==='assign' && selectedActors.length===game.counts[slotRole(game)!]) {
       const frame=requestAnimationFrame(()=>actionAnchor.current?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'}));
@@ -206,7 +205,7 @@ export function WerewolfModerator() {
     if (turn === 'medium') return !player.alive;
     if (!player.alive || player.id === game.shamanTarget) return false;
     if (turn === 'wolf' && (faction(game, player) === 'wolf' || (combined && selectedActors.includes(player.id)))) return false;
-    if ((turn === 'bounty' || turn === 'arsonist') && (combined ? selectedActors.includes(player.id) : game.players.some(p => p.id === player.id && p.role === turn))) return false;
+    if ((turn === 'bounty' || turn === 'arsonist' || turn === 'hunter') && (combined ? selectedActors.includes(player.id) : player.role === turn)) return false;
     return true;
   }) ?? [];
   const noAction = game?.stage === 'night' && (['fool', 'elder', 'halfWolf'].includes(turn!) || (game.day === 1 && ['nightmare', 'shaman', 'detective', 'medium', 'graveWolf'].includes(turn!)) || (turn === 'graveWolf' && (!game.deathsLastNight.length || game.used.grave)) || (turn === 'witch' && game.used.save && game.used.poison));
@@ -222,15 +221,9 @@ export function WerewolfModerator() {
     if (!target) return;
     act(() => {
       const input = { targets: [id] };
-      const next = combined ? firstNightStep(game, selectedActors, input) : nextSlot(nightAction(game, input));
-      next.seerReveal = { name: target.name, wolf: faction(game, target, true) === 'wolf' };
-      return next;
+      return combined ? firstNightStep(game, selectedActors, input) : nextSlot(nightAction(game, input));
     });
   };
-  const revealDialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    if (game?.seerReveal && !revealDialog.current?.open) revealDialog.current?.showModal();
-  }, [game?.seerReveal]);
   const timerLeft = game?.timer.deadline ? Math.max(0, game.timer.deadline - tick) : game?.timer.remaining ?? 0;
   const totalRoles = Object.values(counts).reduce((total, amount) => total + amount, 0);
   const firstActionAvailable = !!turn && firstNightActionRoles.includes(turn);
@@ -258,12 +251,10 @@ export function WerewolfModerator() {
   };
 
   return <div className={`mod-shell mod-flat ${isNight ? "mod-night" : publicPhase ? "mod-day" : "mod-setup"}`}>
-    {game?.seerReveal && <dialog ref={revealDialog} className="seer-reveal" aria-labelledby="seer-verdict" aria-describedby="seer-target" onCancel={event => event.preventDefault()}>
-      <p className="eyebrow">TIÊN TRI</p>
-      <p id="seer-target">{game.seerReveal.name}</p>
-      <h2 id="seer-verdict">{game.seerReveal.wolf ? 'Đây là Sói' : 'Đây không phải Sói'}</h2>
-      <Button autoFocus onClick={() => update({...game, seerReveal: undefined}, false)}>Đã xem · Tiếp tục</Button>
-    </dialog>}
+    {game && pendingEffect && <RoleEffect key={pendingEffect.id} effect={pendingEffect} onDone={() => {
+      update({ ...game, effects: game.effects?.slice(1), seerReveal: undefined }, false);
+    }} />}
+    <div inert={!!pendingEffect} aria-hidden={pendingEffect ? true : undefined} style={pendingEffect ? {visibility:'hidden'} : undefined}>
     <div className="mod-heading" ref={turnAnchor} tabIndex={-1}><div><p className="eyebrow">MA SÓI · CHỈ QUẢN TRÒ</p><h2>{game ? game.stage === 'ended' ? 'Ván đã kết thúc' : game.stage === 'assign' ? game.firstNightCombined ? 'Đêm 1 · Ghi vai & dùng kỹ năng' : 'Đêm 1 · Ghi nhận vai' : game.stage === 'night' ? `Đêm ${game.day} · Gọi vai` : `Ngày ${game.day} · ${game.stage === 'vote' ? 'Treo cổ' : 'Thảo luận'}` : step === 'count' ? 'Chuẩn bị ván Ma Sói' : step === 'roles' ? 'Chọn bộ vai' : 'Nhập tên người chơi'}</h2></div><span className="mod-save">{status}</span></div>
     {error && <div className="notice" role="alert">{error}</div>}
     {!game && <div className="moderator-setup"><section className="panel"><div className="mod-steps"><span className={step === 'count' ? 'active' : ''}>Số người</span><span className={step === 'roles' ? 'active' : ''}>Bộ vai</span><span className={step === 'names' ? 'active' : ''}>Tên người chơi</span></div>
@@ -294,9 +285,10 @@ export function WerewolfModerator() {
         </> : game.stage === 'assign' ? <><p>Chọn đúng {game.counts[turn!]} người cầm thẻ {roleLabel[turn!]}.</p><TargetGrid players={targetPlayers} selected={selected} max={game.counts[turn!]} onToggle={id => setSelected(current => toggleId(current, id, game.counts[turn!]))} /><Button className="full-width" disabled={selected.length !== game.counts[turn!]} onClick={() => act(() => nextSlot(assignRole(game, turn!, selected)))}>Ghi vai & gọi tiếp</Button></>
         : <><p>{game.day === 1 && noAction ? 'Đêm đầu chỉ gọi để xác nhận vai; kỹ năng này chưa dùng.' : blocked ? 'Vai này đã bị Sói ác mộng khóa trong đêm.' : `Chọn người để ${actionLabel.toLocaleLowerCase('vi')}.`}</p>{!noAction && !blocked && <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={selectTarget} showRole />}</>}
           <div className="mod-actions"><Button variant="secondary" onClick={() => act(() => nextSlot(game))}>Bỏ qua lượt</Button>{turn !== 'seer' && !noAction && !blocked && <Button disabled={selected.length !== choiceCount || (turn === 'witch' && kind === 'save' && !game.wolfTarget)} onClick={() => act(() => nextSlot(nightAction(game, { targets: selected, kind: turn === 'witch' ? kind : undefined })))}>Xác nhận {actionLabel}</Button>}</div></>}
-      </> : game.stage === 'day' ? <ModeratorMorning game={game} remaining={timerLeft} onUpdate={next=>update(next,false)} onStart={(seconds,duration)=>timer(seconds/60,duration)} onVote={()=>act(()=>beginVote(game))} /> : <VotePanel game={game} showRoles={showRoles} onCommit={id => act(() => hang(game, id))} />}
+      </> : game.stage === 'day' ? <ModeratorMorning game={game} remaining={timerLeft} onUpdate={next=>update(next,false)} onStart={(seconds,duration)=>timer(seconds/60,duration)} onHang={id=>act(()=>hang(beginVote(game),id))} /> : <HangingChoice game={game} onCommit={id => act(() => hang(game, id))} />}
       {undo.length > 0 && <Button variant="ghost" size="sm" onClick={() => { const previous = undo.at(-1)!; const stack = undo.slice(0, -1); setGame(previous); setUndo(stack); persist(previous, stack); setSelected([]); setSelectedActors([]); }}><ArrowLeft size={16} /> Hoàn tác bước vừa chốt</Button>}
       {game.stage !== 'ended' && <Button variant="ghost" size="sm" onClick={() => void resetGame()}><RotateCcw size={16} /> Ván mới</Button>}
     </section><div className="mod-roster">{publicPhase && <Button variant="secondary" className="role-visibility" aria-expanded={!publicPhase || showRoles} onClick={()=>setShowRoles(value=>!value)}>{showRoles?<EyeOff size={18}/>:<Eye size={18}/>} {showRoles?"Ẩn vai":"Hiện vai để quản lý"}</Button>}{(!publicPhase || showRoles) && <FactionNotes game={game} />}</div></div>}
+    </div>
   </div>;
 }

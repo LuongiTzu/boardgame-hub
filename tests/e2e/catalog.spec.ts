@@ -86,13 +86,14 @@ test('API rejects unimplemented games and local-only mode instead of creating a 
   }
 });
 
-test('moderator can assign roles, resume the turn, count votes and finish a Werewolf game', async ({ page }) => {
+test('moderator can assign roles, resume and select a hanging directly in the morning', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Chọn Ma Sói', exact: true }).click();
   await page.getByRole('button', { name: 'Chọn chế độ quản trò', exact: true }).click();
   await page.getByLabel('Số người chơi').selectOption('4');
   await page.getByRole('button', { name: 'Tiếp tục · Chọn vai' }).click();
+  await page.getByRole('button', { name: 'Thêm Thợ săn', exact: true }).click();
   await page.getByRole('button', { name: 'Tiếp tục · Nhập tên' }).click();
   for (const [i, name] of ['An', 'Binh', 'Chi', 'Dung'].entries()) await page.locator('.mod-names input').nth(i).fill(name);
   await page.getByRole('button', { name: 'Bắt đầu đêm 1' }).click();
@@ -101,6 +102,13 @@ test('moderator can assign roles, resume the turn, count votes and finish a Were
   await page.locator('.mod-step-block').nth(0).getByRole('button', { name: 'An' }).click();
   await page.locator('.mod-step-block').nth(1).getByRole('button', { name: 'Chi' }).click();
   await page.getByRole('button', { name: 'Xác nhận GIẾT', exact:true }).click();
+  await expect(page.getByRole('dialog', {name:'BỊ SÓI CẮN',exact:true})).toContainText('Chi');
+  await expect(page.locator('.effect-claws')).toBeVisible();
+  await page.locator('.mod-step-block').nth(0).getByRole('button', {name:'Dung',exact:true}).click();
+  await expect(page.locator('.mod-step-block').nth(1).getByRole('button', {name:'Dung',exact:true})).toHaveCount(0);
+  await page.locator('.mod-step-block').nth(1).getByRole('button', {name:'Binh',exact:true}).click();
+  await page.getByRole('button', {name:'Xác nhận KÉO THEO',exact:true}).click();
+  await expect(page.getByRole('dialog', {name:'MỤC TIÊU KÉO THEO'})).toContainText('Binh');
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Tiên tri' })).toBeVisible();
   await expect.poll(()=>page.locator('.mod-heading').evaluate(element=>Math.abs(element.getBoundingClientRect().top-18))).toBeLessThan(4);
@@ -127,10 +135,16 @@ test('moderator can assign roles, resume the turn, count votes and finish a Were
   await page.getByRole('button', {name:'Reset',exact:true}).click();
   await expect(page.getByRole('timer')).toHaveText('02:00');
   await page.screenshot({path:'test-results/morning-mobile.png',fullPage:true});
-  await page.getByRole('button', { name: 'Chuyển sang biểu quyết' }).click();
-  await page.getByLabel('Phiếu cho An').fill('2');
-  await page.getByLabel('Phiếu trắng').fill('1');
+  const hanging = page.getByRole('region', { name: 'Treo cổ buổi sáng' });
+  await expect(hanging.getByRole('button', { name: 'Chi', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Phiếu cho An')).toHaveCount(0);
+  await hanging.getByRole('button', { name: 'Không treo ai', exact: true }).click();
+  await hanging.getByRole('button', { name: 'Xác nhận không treo ai', exact: true }).click();
+  await expect(page.getByRole('heading', {name:'Đêm 2 · Gọi vai'})).toBeVisible();
+  await page.getByRole('button', { name: 'Hoàn tác bước vừa chốt' }).click();
+  await hanging.getByRole('button', { name: 'An', exact: true }).click();
   await page.getByRole('button', { name: 'Xác nhận treo An' }).click();
-  await expect(page.getByText('Phe Dân chiến thắng')).toBeVisible();
+  await page.getByRole('dialog', {name:'Phe Dân chiến thắng'}).getByRole('button',{name:'Đã xem · Tiếp tục'}).click();
+  await expect(page.locator('.mod-winner')).toContainText('Phe Dân chiến thắng');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

@@ -17,6 +17,35 @@ function assignAll(g:ModeratorGame){
 }
 function skipTo(g:ModeratorGame,role:MRole){while(g.stage==='night'&&slotRole(g)!==role)g=nextSlot(g);return g;}
 describe('Ma Sói một quản trò',()=>{
+  it('rejects hunter self-targeting in the combined first night and later nights', () => {
+    let first = setup(9, { hunter: 1 });
+    while (slotRole(first) !== 'hunter') {
+      const role = slotRole(first)!;
+      const holders = first.players.filter(p => !p.role).slice(0, first.counts[role]).map(p => p.id);
+      first = firstNightStep(first, holders, role === 'wolf' ? { targets: [first.players.at(-1)!.id] } : undefined);
+    }
+    const holder = first.players.find(p => !p.role)!;
+    expect(() => firstNightStep(first, [holder.id], { targets: [holder.id] })).toThrow('chính mình');
+    expect(first.players.find(p => p.id === holder.id)?.role).toBeUndefined();
+
+    let later = assignAll(setup(9, { hunter: 1 }));
+    later.day = 2;
+    later = skipTo(later, 'hunter');
+    const hunter = later.players.find(p => p.role === 'hunter')!;
+    expect(() => nightAction(later, { targets: [hunter.id] })).toThrow('chính mình');
+  });
+  it('still pulls another selected player when the hunter is killed at night', () => {
+    let game = skipTo(assignAll(setup(9, { hunter: 1 })), 'hunter');
+    const hunter = game.players.find(p => p.role === 'hunter')!;
+    const target = game.players.find(p => p.role === 'villager')!;
+    game.wolfTarget = hunter.id;
+    game = nextSlot(nightAction(game, { targets: [target.id] }));
+    while (game.stage === 'night') game = nextSlot(game);
+    expect(game.players.find(p => p.id === hunter.id)?.alive).toBe(false);
+    expect(game.players.find(p => p.id === target.id)?.alive).toBe(false);
+    expect(game.deathsLastNight).toEqual([hunter.id, target.id]);
+    expect(game.effects?.find(e => e.kind === 'drag')?.targets.map(p => p.id)).toEqual([hunter.id, target.id]);
+  });
   it('suggests valid roles for every supported player count',()=>{
     for(let n=4;n<=20;n++)expect(validateSetup(names(n),suggestRoles(n))).toEqual([]);
   });
@@ -58,6 +87,8 @@ describe('Ma Sói một quản trò',()=>{
     g=skipTo(g,'wolf');g=nextSlot(nightAction(g,{targets:[half.id]}));
     while(g.stage==='night')g=nextSlot(g);
     expect(g.players.find(p=>p.id===half.id)?.converted).toBe(true);
+    expect(g.effects?.filter(e=>e.kind==='convert')).toHaveLength(1);
+    expect(g.effects?.some(e=>e.kind==='death'&&e.targets.some(p=>p.id===half.id))).toBe(false);
     expect(g.players.find(p=>p.id===half.id)?.alive).toBe(true);
     expect(faction(g,half)).toBe('village');
     expect(faction(g,g.players.find(p=>p.id===half.id)!)).toBe('wolf');
@@ -67,6 +98,8 @@ describe('Ma Sói một quản trò',()=>{
     g=skipTo(g,'wolf');g=nextSlot(nightAction(g,{targets:[half.id]}));g=skipTo(g,'guard');
     g=nextSlot(nightAction(g,{targets:[half.id]}));while(g.stage==='night')g=nextSlot(g);
     expect(g.players.find(p=>p.id===half.id)?.converted).toBe(false);
+    expect(g.effects?.some(e=>e.kind==='convert')).toBe(false);
+    expect(g.effects?.find(e=>e.kind==='shield')?.targets[0].id).toBe(half.id);
   });
   it('applies curse to detection and distinguishes third party from village',()=>{
     let g=assignAll(setup(11,{arsonist:1}));const town=g.players.find(p=>p.role==='villager')!;
@@ -106,5 +139,63 @@ describe('Ma Sói một quản trò',()=>{
     const g=assignAll(setup(11));const fool=g.players.find(p=>p.role==='fool')!;
     for(const p of g.players)if(p.role==='villager')p.alive=false;
     fool.alive=false;expect(winner(g,fool.id)).toBe('Thằng khờ');
+  });
+  it('persists a cursed seer verdict before dawn and records no actual wolf role',()=>{
+    let g=skipTo(assignAll(setup()),'seer');
+    const target=g.players.find(p=>p.role==='villager')!;
+    g.effects=[];g.cursed=target.id;g.wolfTarget=target.id;
+    g=nextSlot(nightAction(g,{targets:[target.id]}));
+    const restored=JSON.parse(JSON.stringify(g)) as ModeratorGame;
+    expect(restored.effects?.[0]).toMatchObject({kind:'seer',title:'Đây là Sói',hold:true,targets:[{id:target.id,name:target.name}]});
+    expect(restored.effects?.[0].revealedRole).toBeUndefined();
+    expect(restored.effects?.[1].kind).toBe('death');
+    expect(restored.deathsLastNight).toContain(target.id);
+  });
+  it('reveals detective comparison and only the selected dead player role',()=>{
+    let g=assignAll(setup(13,{graveWolf:1,medium:1}));g.day=2;
+    g=skipTo(g,'detective');g.effects=[];
+    const wolf=g.players.find(p=>p.role==='wolf')!;
+    const town=g.players.find(p=>p.role==='villager')!;
+    const compared=nightAction(g,{targets:[wolf.id,town.id]});
+    expect(compared.effects?.[0]).toMatchObject({kind:'compare',title:'KHÁC PHE',hold:true});
+    town.alive=false;g.deathsLastNight=[town.id];
+    g.slot=5; // Grave Wolf.
+    const grave=nightAction(g,{targets:[town.id]});
+    expect(grave.effects?.[0]).toMatchObject({kind:'reveal',revealedRole:'villager',hold:true,targets:[{id:town.id,name:town.name}]});
+    g.day=3;g.slot=16;
+    expect(nightAction(g,{targets:[town.id]}).effects?.[0]).toMatchObject({kind:'reveal',role:'medium',hold:true});
+  });
+  it('orders poison before hunter and lover deaths and tracks bounty progress',()=>{
+    let g=skipTo(assignAll(setup(13,{hunter:1,cupid:1,bounty:1})),'witch');
+    const hunter=g.players.find(p=>p.role==='hunter')!;
+    const villagers=g.players.filter(p=>p.role==='villager');
+    const [dragged,lover]=villagers;
+    g.effects=[];g.hunterTarget=dragged.id;g.lovers=[dragged.id,lover.id];g.bountyTargets=[hunter.id,lover.id];
+    g=nightAction(g,{kind:'poison',targets:[hunter.id]});
+    expect(g.effects?.map(e=>e.kind)).toEqual(['poison','death','bountyProgress','drag','heartbreak','bountyProgress']);
+    expect(g.effects?.at(-1)?.detail).toBe('2/2 mục tiêu');
+    expect(g.deathsThisNight).toEqual([hunter.id,dragged.id,lover.id]);
+  });
+  it('shows life loss instead of death and never turns a saved bite into damage',()=>{
+    let g=skipTo(assignAll(setup(11,{elder:1})),'witch');
+    const elder=g.players.find(p=>p.role==='elder')!;
+    g.effects=[];g.wolfTarget=elder.id;
+    let saved=nextSlot(nightAction(g,{kind:'save'}));
+    while(saved.stage==='night')saved=nextSlot(saved);
+    expect(saved.effects?.map(e=>e.kind)).toEqual(['save']);
+    expect(saved.players.find(p=>p.id===elder.id)?.lives).toBe(2);
+    while(g.stage==='night')g=nextSlot(g);
+    expect(g.effects?.map(e=>e.kind)).toEqual(['life']);
+    expect(g.deathsLastNight).toEqual([]);
+  });
+  it('shows Fool victory only when hanged, and oil without a kill',()=>{
+    let g=assignAll(setup(11,{arsonist:1}));g.effects=[];
+    const fool=g.players.find(p=>p.role==='fool')!;
+    g.stage='vote';
+    expect(hang(g,fool.id).effects?.at(-1)).toMatchObject({kind:'win',role:'fool',hold:true});
+    g.stage='night';g=skipTo(g,'arsonist');
+    const oiled=nightAction(g,{targets:[fool.id]});
+    expect(oiled.effects?.map(e=>e.kind)).toEqual(['oil']);
+    expect(oiled.players.find(p=>p.id===fool.id)?.alive).toBe(true);
   });
 });
