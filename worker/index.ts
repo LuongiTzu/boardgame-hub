@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
-import { applyCommand, newGame, pauseGame, viewFor, type Command, type Game } from '../shared/game';
+import { newGame } from '../shared/game';
+import { newOnlineGame } from '../shared/online';
+import { roomCommand as applyCommand, roomPause as pauseGame, roomView as viewFor, isOnline, type RoomGame } from '../shared/room-engine';
 import { onlineSelection } from '../shared/catalog';
 import { generateSpyWords, SpyAIError } from './spy-words';
 
@@ -9,7 +11,7 @@ interface Env {
   AI_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }
 type Credential = { tokenHash: string; recoveryHash: string };
-type Stored = { game: Game; credentials: Record<string, Credential>; expiresAt: number };
+type Stored = { game: RoomGame; credentials: Record<string, Credential>; expiresAt: number };
 type Attachment = { playerId: string; tokenHash: string; lastSeen: number };
 type Ticket = Attachment & { expiresAt: number };
 const ROOM_TTL = 30 * 24 * 60 * 60 * 1000;
@@ -71,7 +73,7 @@ export default {
         const selection = onlineSelection(input);
         const roomCode = code();
         return env.ROOMS.get(env.ROOMS.idFromName(roomCode)).fetch(new Request(`${url.origin}/internal/create`, {
-          method: 'POST', body: JSON.stringify({ name, code: roomCode, ...selection }),
+          method: 'POST', body: JSON.stringify({ name, code: roomCode, ...selection, protocol: input.protocol }),
         }));
       }
       const match = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{8})(?:\/(join|recover|ticket|ws|command))?$/);
@@ -148,7 +150,7 @@ export class GameRoom extends DurableObject<Env> {
   private async credentials(playerId: string) {
     const token = secret(); const recovery = secret();
     this.data!.credentials[playerId] = { tokenHash: await hash(token), recoveryHash: await hash(recovery) };
-    return { code: this.data!.game.code, playerId, token, recovery, gameId: 'werewolf', mode: 'multiplayer' };
+    return { code: this.data!.game.code, playerId, token, recovery, gameId: this.data!.game.gameId ?? 'werewolf', mode: 'multiplayer', protocol: isOnline(this.data!.game) ? 2 : 1 };
   }
   async fetch(request: Request): Promise<Response> {
     // Serialize mutations (including hashing/IO) so concurrent joins and actions cannot overwrite state.
@@ -162,7 +164,7 @@ export class GameRoom extends DurableObject<Env> {
     if (url.pathname === '/internal/create' && request.method === 'POST') {
       if (this.data) return json({ error: 'Mã phòng trùng. Hãy tạo lại.' }, 409);
       const input = await body(request); const host = { id: crypto.randomUUID(), name: nickname(input.name), host: true, alive: true };
-      this.data = { game: newGame(String(input.code), host), credentials: {}, expiresAt: Date.now() + ROOM_TTL };
+      this.data = { game: input.protocol === 2 || input.gameId === 'spy' ? newOnlineGame(String(input.code), host, input.gameId === 'spy' ? 'spy' : 'werewolf') : newGame(String(input.code), host), credentials: {}, expiresAt: Date.now() + ROOM_TTL };
       const session = await this.credentials(host.id); await this.persist(); return json(session, 201);
     }
     if (!this.data || this.data.expiresAt <= Date.now()) return json({ error: 'Phòng không tồn tại hoặc đã hết hạn.' }, 404);
@@ -173,6 +175,10 @@ export class GameRoom extends DurableObject<Env> {
       const input = await body(request); const name = nickname(input.name);
       if (this.data.game.players.some(p => p.name.toLocaleLowerCase('vi') === name.toLocaleLowerCase('vi'))) return json({ error: 'Tên này đã có trong phòng. Hãy chọn tên khác hoặc khôi phục phiên cũ.' }, 409);
       const player = { id: crypto.randomUUID(), name, host: false, alive: true };
+      if (isOnline(this.data.game)) {
+        const scores = this.data.game.players.filter(p => !p.host).map(p => p.score ?? 0);
+        Object.assign(player, { score: scores.length ? Math.min(...scores) : 0 });
+      }
       this.data.game.players.push(player); this.data.game.version++;
       const session = await this.credentials(player.id); await this.persist(true); this.broadcast(); return json(session, 201);
     }
@@ -211,7 +217,7 @@ export class GameRoom extends DurableObject<Env> {
       await this.checkHost();
       if (!this.online().has(auth.playerId)) return json({ error: 'Hãy kết nối lại phòng trước khi thao tác.' }, 409);
       const before = this.data.game;
-      this.data.game = applyCommand(before, auth.playerId, input as unknown as Command, Date.now(), () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
+      this.data.game = applyCommand(before, auth.playerId, input, Date.now(), () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
       // Remove revoked seats from persisted auth, not just the visible roster.
       for (const id of Object.keys(this.data.credentials)) if (!this.data.game.players.some(p => p.id === id)) delete this.data.credentials[id];
       await this.persist(true); this.broadcast();

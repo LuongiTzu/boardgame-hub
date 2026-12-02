@@ -1,0 +1,329 @@
+import type { GameId } from './catalog';
+import * as wolf from './games/werewolf-moderator';
+import * as spy from './games/spy-moderator';
+import { defaultSpySetup, suggestSpyCounts, spyRoleLabel, type SpySetup } from './games/spy-setup';
+import { summarizeModeratorGame } from './games/werewolf-recap';
+
+export type OnlinePlayer = { id: string; name: string; host: boolean; alive: boolean; score?: number };
+export type Choice = { targets: string[]; kind?: string };
+export type OnlineCommand = {
+  id: string; phaseId: string;
+  type: 'start' | 'action' | 'next' | 'pause' | 'resume' | 'reset' | 'remove' | 'seen' | 'clue' | 'guess' | 'timer';
+  targets?: string[]; kind?: string; actorId?: string; text?: string; seconds?: number;
+  counts?: Record<wolf.MRole, number>; spySetup?: SpySetup;
+};
+export type OnlineGame = {
+  protocol: 2; gameId: GameId; mode: 'multiplayer'; code: string;
+  players: OnlinePlayer[]; phase: string; phaseId: string; version: number;
+  paused: boolean; pauseReason?: string; remainingMs: number; deadline: number | null;
+  seen: string[]; choices: Record<string, Choice>; messages: Record<string, string[]>;
+  wolf?: wolf.ModeratorGame; spy?: spy.SpyGame; processed: string[];
+  scored?: string; winner?: string;
+};
+export type OnlineView = {
+  protocol: 2; gameId: GameId; code: string; phase: string; phaseId: string; version: number;
+  paused: boolean; pauseReason?: string; remainingMs: number; deadline: number | null; serverTime: number;
+  players: (OnlinePlayer & { online: boolean; role?: string; word?: string; seen: boolean })[];
+  me: OnlinePlayer; secret?: { title: string; detail: string; image: string };
+  phaseLabel: string; round: number; winner?: string; recap?: string;
+  task?: { label: string; count: number; targets: string[]; kinds?: string[] };
+  choice?: Choice; choices?: Record<string, Choice>; actors?: string[]; messages: string[];
+  hostWolf?: wolf.ModeratorGame; hostSpy?: spy.SpyGame;
+  speaker?: string; clueNotes?: spy.SpyGame['clueNotes']; quota: number; log: string[];
+};
+
+function requireThat(condition: unknown, message: string): asserts condition {
+  if (!condition) throw Error(message);
+}
+export function newOnlineGame(code: string, host: OnlinePlayer, gameId: GameId): OnlineGame {
+  return { protocol: 2, gameId, mode: 'multiplayer', code, players: [host], phase: 'lobby',
+    phaseId: crypto.randomUUID(), version: 1, paused: false, remainingMs: 0, deadline: null,
+    seen: [], choices: {}, messages: {}, processed: [] };
+}
+function randomize<T>(items: T[]): T[] {
+  const result = [...items];
+  for (let index = result.length - 1; index > 0; index--) {
+    const other = spy.randomSpyIndex(index + 1);
+    [result[index], result[other]] = [result[other], result[index]];
+  }
+  return result;
+}
+function nightActors(game: OnlineGame): string[] {
+  const state = game.wolf;
+  if (!state || state.stage !== 'night') return [];
+  const role = wolf.slotRole(state);
+  return state.players.filter(p => p.alive && p.id !== state.blocked && p.id !== state.shamanTarget &&
+    (role === 'wolf' ? wolf.faction(state, p) === 'wolf' : p.role === role)).map(p => p.id);
+}
+function playableSlot(state: wolf.ModeratorGame): boolean {
+  const role = wolf.slotRole(state)!;
+  if (state.day === 1 && !wolf.firstNightActionRoles.includes(role)) return false;
+  return !['fool', 'elder', 'halfWolf'].includes(role) && state.players.some(p => p.alive &&
+    p.id !== state.blocked && p.id !== state.shamanTarget && (role === 'wolf' ? wolf.faction(state, p) === 'wolf' : p.role === role));
+}
+function skipInactive(game: OnlineGame) {
+  while (game.wolf?.stage === 'night' && !playableSlot(game.wolf)) game.wolf = wolf.nextSlot(game.wolf);
+}
+function synchronize(game: OnlineGame) {
+  skipInactive(game);
+  if (game.wolf) {
+    if (game.phase !== 'deal') game.phase = game.wolf.stage;
+    game.winner = game.wolf.winner;
+  }
+  if (game.spy) {
+    game.phase = game.spy.phase;
+    if (game.spy.result) {
+      game.winner = spy.spyWinnerName(game.spy);
+      if (game.scored !== game.spy.id) {
+        for (const award of game.spy.result.awards) {
+          const player = game.players.find(p => p.id === award.id)!;
+          player.score = (player.score ?? 0) + award.points;
+        }
+        game.scored = game.spy.id;
+      }
+    }
+  }
+  // Night deaths stay private until the morning announcement.
+  if (game.phase !== 'night') {
+    for (const player of game.players) {
+      const state = game.wolf?.players.find(p => p.id === player.id) ?? game.spy?.players.find(p => p.id === player.id);
+      if (state) player.alive = state.alive;
+    }
+  }
+  if (game.phase === 'ended') { game.deadline = null; game.paused = false; }
+}
+function move(game: OnlineGame) {
+  game.phaseId = crypto.randomUUID();
+  game.choices = {};
+  game.deadline = null;
+  game.remainingMs = 0;
+  synchronize(game);
+}
+export function pauseOnline(game: OnlineGame, reason: string, now: number): OnlineGame {
+  if (game.paused || ['lobby', 'ended'].includes(game.phase)) return game;
+  const next = structuredClone(game);
+  next.remainingMs = Math.max(0, (next.deadline ?? now) - now);
+  next.deadline = null; next.paused = true; next.pauseReason = reason; next.version++;
+  return next;
+}
+export function onlineTask(game: OnlineGame, playerId: string): OnlineView['task'] {
+  const actor = game.players.find(p => p.id === playerId);
+  if (!actor || actor.host || !actor.alive) return;
+  const alive = game.players.filter(p => !p.host && p.alive).map(p => p.id);
+  if (game.phase === 'vote') return { label: 'BỎ PHIẾU', count: game.spy ? spy.spyVoteQuota(game.spy) : 1, targets: alive };
+  if (!nightActors(game).includes(playerId)) return;
+  const state = game.wolf!, role = wolf.slotRole(state)!;
+  let targets = state.players.filter(p => p.alive && p.id !== state.shamanTarget).map(p => p.id);
+  if (role === 'wolf') targets = targets.filter(id => wolf.faction(state, state.players.find(p => p.id === id)!) !== 'wolf');
+  if (['hunter', 'bounty', 'arsonist', 'shaman'].includes(role)) targets = targets.filter(id => id !== playerId);
+  if (role === 'guard') targets = targets.filter(id => id !== state.previousGuard);
+  if (role === 'graveWolf') targets = [...state.deathsLastNight];
+  if (role === 'medium') targets = state.players.filter(p => !p.alive).map(p => p.id);
+  const labels: Partial<Record<wolf.MRole, string>> = { wolf: 'CẮN', guard: 'BẢO VỆ', hunter: 'KÉO THEO', witch: 'CỨU / ĐỘC',
+    seer: 'SOI', detective: 'SO SÁNH', cupid: 'GHÉP ĐÔI', bounty: 'ĐÁNH DẤU', arsonist: 'TẨM DẦU',
+    shaman: 'PHONG ẤN', nightmare: 'KHÓA KỸ NĂNG', elderWolf: 'YỂM BÙA', graveWolf: 'XEM VAI', medium: 'GỌI HỒN' };
+  return { label: labels[role] ?? wolf.roleLabel[role], targets,
+    count: role === 'cupid' || role === 'detective' ? 2 : role === 'bounty' ? state.players.length <= 8 ? 2 : state.players.length <= 14 ? 3 : 4 : 1,
+    kinds: role === 'witch' ? [...(!state.used.save && state.wolfTarget ? ['save'] : []), ...(!state.used.poison ? ['poison'] : [])] : undefined };
+}
+function tally(game: OnlineGame) {
+  const votes: Record<string, number> = {};
+  let blank = 0;
+  for (const choice of Object.values(game.choices)) {
+    if (!choice.targets.length) blank++;
+    for (const id of choice.targets) votes[id] = (votes[id] ?? 0) + 1;
+  }
+  return { votes, blank };
+}
+function submitChoice(game: OnlineGame, id: string, input: Choice) {
+  const task = onlineTask(game, id);
+  requireThat(task, 'Chưa đến lượt của người này.');
+  requireThat(Array.isArray(input.targets) && input.targets.every(t => typeof t === 'string') &&
+    new Set(input.targets).size === input.targets.length, 'Mục tiêu không hợp lệ.');
+  const skip = input.kind === 'skip';
+  requireThat(!skip || input.targets.length === 0, 'Bỏ lượt không chọn mục tiêu.');
+  if (!skip) {
+    requireThat(input.targets.length === (input.kind === 'save' ? 0 : task.count), `Chọn đúng ${task.count} người.`);
+    requireThat(input.targets.every(t => task.targets.includes(t)), 'Mục tiêu không thể được chọn.');
+    requireThat(task.kinds ? task.kinds.includes(input.kind ?? '') : !input.kind, 'Loại kỹ năng không hợp lệ.');
+  }
+  if (game.phase === 'night' && wolf.slotRole(game.wolf!) !== 'wolf') {
+    requireThat(!game.choices[id], 'Kỹ năng đã được chốt trong lượt này.');
+    if (!skip) {
+      const previous = game.wolf!.discoveries.length;
+      game.wolf = wolf.nightAction(game.wolf!, input);
+      (game.messages[id] ??= []).push(...game.wolf.discoveries.slice(previous));
+    }
+  }
+  game.choices[id] = input;
+}
+
+export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: OnlineCommand, now = Date.now()): OnlineGame {
+  requireThat(typeof cmd.id === 'string' && /^[\w-]{8,80}$/.test(cmd.id), 'Mã thao tác không hợp lệ.');
+  const key = `${playerId}:${cmd.id}`;
+  if (original.processed.includes(key)) return original;
+  const game = structuredClone(original), actor = game.players.find(p => p.id === playerId);
+  requireThat(actor, 'Bạn không còn trong phòng.');
+  requireThat(cmd.phaseId === game.phaseId, 'Lượt đã thay đổi. Hãy đồng bộ lại.');
+  requireThat(['seen', 'action', 'clue', 'guess'].includes(cmd.type) || actor.host, 'Chỉ quản trò được thao tác.');
+  requireThat(!game.paused || ['resume', 'reset'].includes(cmd.type), 'Ván đang tạm dừng.');
+  switch (cmd.type) {
+    case 'start': {
+      requireThat(game.phase === 'lobby', 'Ván đã bắt đầu.');
+      const players = game.players.filter(p => !p.host);
+      requireThat(players.length >= 4 && players.length <= 20, 'Cần 4–20 người chơi.');
+      if (game.gameId === 'werewolf') {
+        const counts = cmd.counts ?? wolf.suggestRoles(players.length);
+        requireThat(counts && typeof counts === 'object' && Object.keys(counts).every(k => wolf.allRoles.includes(k as wolf.MRole)), 'Bộ vai không hợp lệ.');
+        game.wolf = wolf.createModeratorGame(players.map(p => p.name), counts);
+        const roles = randomize(wolf.allRoles.flatMap(role => Array<wolf.MRole>(counts[role]).fill(role)));
+        game.wolf.players.forEach((p, i) => { p.id = players[i].id; p.role = roles[i]; p.lives = p.role === 'elder' ? 2 : 1; });
+        game.wolf.stage = 'night'; game.wolf.slot = 0; game.wolf.log = ['Quản trò đã chia vai.'];
+        game.phase = 'deal';
+      } else {
+        const setup = cmd.spySetup ?? { ...defaultSpySetup(), count: players.length, counts: suggestSpyCounts(players.length) };
+        requireThat(setup && typeof setup === 'object' && setup.counts && ['random', 'custom'].includes(setup.wordMode), 'Thiết lập không hợp lệ.');
+        requireThat(typeof setup.civilianWord === 'string' && typeof setup.spyWord === 'string' && setup.civilianWord.length <= 80 && setup.spyWord.length <= 80, 'Từ khóa quá dài.');
+        requireThat(!setup.wordPool || (Array.isArray(setup.wordPool) && setup.wordPool.length <= 100 && setup.wordPool.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(w => typeof w === 'string' && w.trim().length > 0 && w.length <= 80))), 'Kho từ không hợp lệ.');
+        game.spy = spy.drawSpyFirst(spy.drawSpyWords(spy.drawSpyRoles(spy.createSpyGame(setup,
+          players.map(p => ({ ...p, score: p.score ?? 0, active: true }))))));
+      }
+      synchronize(game); move(game); break;
+    }
+    case 'seen': {
+      const id = actor.host ? cmd.actorId : actor.id;
+      requireThat(game.phase === 'deal' && game.players.some(p => p.id === id && !p.host), 'Chưa đến bước nhận thẻ.');
+      if (!game.seen.includes(id!)) game.seen.push(id!);
+      if (game.spy) game.spy = spy.viewSpyCard(game.spy, id!);
+      break;
+    }
+    case 'action': {
+      const id = actor.host ? cmd.actorId : actor.id;
+      requireThat(typeof id === 'string', 'Chọn người thực hiện.');
+      submitChoice(game, id, { targets: cmd.targets ?? [], kind: cmd.kind });
+      break;
+    }
+    case 'clue': {
+      requireThat(game.spy?.phase === 'clues', 'Chưa đến lượt gợi ý.');
+      const id = game.spy.order[game.spy.spoken.length];
+      requireThat(actor.host || actor.id === id, 'Chưa đến lượt nói của bạn.');
+      requireThat(typeof cmd.text === 'string' && cmd.text.length <= 240, 'Gợi ý tối đa 240 ký tự.');
+      game.spy = spy.noteSpyClue(game.spy, id, game.spy.clueRound, cmd.text); break;
+    }
+    case 'guess': {
+      requireThat(game.spy?.phase === 'white-guess', 'Chưa đến lượt đoán.');
+      requireThat(actor.host || game.spy.whiteQueue[0] === actor.id, 'Chưa đến lượt đoán của bạn.');
+      requireThat(typeof cmd.text === 'string' && cmd.text.length <= 80, 'Câu trả lời tối đa 80 ký tự.');
+      game.spy = spy.guessSpyWhite(game.spy, cmd.text); move(game); break;
+    }
+    case 'next': {
+      if (game.phase === 'deal') {
+        requireThat(game.players.filter(p => !p.host).every(p => game.seen.includes(p.id)), 'Vẫn còn người chưa xem thẻ.');
+        if (game.spy) game.spy = spy.startSpyClues(game.spy);
+        else game.phase = 'night';
+      } else if (game.wolf) {
+        if (game.phase === 'night') {
+          if (wolf.slotRole(game.wolf) === 'wolf') {
+            const ranked = Object.entries(tally(game).votes).sort((a, b) => b[1] - a[1]);
+            if (ranked.length && ranked[0][1] > (ranked[1]?.[1] ?? 0) && ranked[0][1] > tally(game).blank)
+              game.wolf = wolf.nightAction(game.wolf, { targets: [ranked[0][0]] });
+          }
+          game.wolf = wolf.nextSlot(game.wolf);
+        } else if (game.phase === 'day') game.wolf = wolf.beginVote(game.wolf);
+        else if (game.phase === 'vote') {
+          const { votes, blank } = tally(game);
+          game.wolf = wolf.hang(game.wolf, wolf.voteResult(game.wolf, votes, blank));
+        } else throw Error('Không thể chuyển bước này.');
+      } else if (game.spy) {
+        switch (game.spy.phase) {
+          case 'clues': game.spy = spy.finishSpySpeaker(game.spy); break;
+          case 'discussion': game.spy = spy.beginSpyVote(game.spy); break;
+          case 'vote': {
+            // Moderator resolves ties after the group's defense, using the actual house rules.
+            requireThat(Array.isArray(cmd.targets), 'Quản trò chọn người bị loại hoặc chọn không loại ai.');
+            game.spy = cmd.targets.length ? spy.commitSpyVote(game.spy, cmd.targets) : spy.tieSpyVote(game.spy);
+            break;
+          }
+          case 'reveal': game.spy = spy.continueSpyReveal(game.spy); break;
+          default: throw Error('Chưa thể chuyển bước.');
+        }
+      } else throw Error('Chưa bắt đầu ván.');
+      move(game); break;
+    }
+    case 'pause': {
+      const paused = pauseOnline(game, 'manual', now);
+      paused.processed = [...paused.processed, key].slice(-500);
+      return paused;
+    }
+    case 'resume': {
+      requireThat(game.paused, 'Ván đang hoạt động.');
+      game.paused = false; delete game.pauseReason;
+      game.deadline = game.remainingMs > 0 ? now + game.remainingMs : null; break;
+    }
+    case 'timer': {
+      requireThat(Number.isInteger(cmd.seconds) && cmd.seconds! >= 0 && cmd.seconds! <= 3600, 'Thời gian từ 0 đến 3600 giây.');
+      game.remainingMs = cmd.seconds! * 1000;
+      game.deadline = cmd.seconds ? now + game.remainingMs : null; break;
+    }
+    case 'remove': {
+      requireThat(game.phase === 'lobby', 'Chỉ xóa người trong phòng chờ.');
+      const id = cmd.targets?.[0];
+      requireThat(game.players.some(p => p.id === id && !p.host), 'Không thể xóa người này.');
+      game.players = game.players.filter(p => p.id !== id); break;
+    }
+    case 'reset': {
+      delete game.wolf; delete game.spy; delete game.winner;
+      game.players.forEach(p => p.alive = true);
+      game.phase = 'lobby'; game.paused = false; delete game.pauseReason;
+      game.seen = []; game.choices = {}; game.messages = {}; move(game); break;
+    }
+    default: throw Error('Thao tác không được hỗ trợ.');
+  }
+  synchronize(game);
+  game.version++;
+  game.processed = [...game.processed, key].slice(-500);
+  return game;
+}
+
+export function onlineView(game: OnlineGame, id: string, online: Set<string>): OnlineView {
+  const me = game.players.find(p => p.id === id)!;
+  const state = game.wolf;
+  const player = state?.players.find(p => p.id === id);
+  const spyPlayer = game.spy?.players.find(p => p.id === id);
+  const task = onlineTask(game, id);
+  const role = state && wolf.slotRole(state);
+  const phaseLabels: Record<string, string> = { lobby: 'Phòng chờ', deal: 'Nhận thẻ riêng', night: 'Đêm · Cả làng ngủ', day: 'Trời sáng · Thảo luận',
+    clues: 'Vòng gợi ý', discussion: 'Thảo luận', vote: 'Biểu quyết', reveal: 'Công bố người bị loại', 'white-guess': 'Kẻ Trắng đoán từ', ended: 'Kết thúc ván' };
+  let secret: OnlineView['secret'];
+  if (player?.role) {
+    const allies = state!.players.filter(p => p.id !== id && wolf.faction(state!, p) === 'wolf');
+    const lover = state!.lovers?.includes(id) ? state!.players.find(p => p.id === state!.lovers!.find(other => other !== id)) : undefined;
+    secret = { title: wolf.roleLabel[player.role], image: `/art/roles/${player.role}.webp`,
+      detail: [wolf.faction(state!, player) === 'wolf' ? `Phe Sói. Đồng đội: ${allies.map(p => p.name).join(', ') || 'chưa có'}.` : '',
+        player.role === 'halfWolf' ? (player.converted ? 'Bạn đã trở thành Sói.' : 'Bạn chưa hóa Sói.') : '',
+        lover ? `Cặp đôi của bạn: ${lover.name}.` : ''].filter(Boolean).join(' ') };
+  }
+  if (spyPlayer?.role && game.spy?.words) secret = {
+    title: spyPlayer.role === 'white' ? 'Kẻ Trắng' : game.spy.words[spyPlayer.role], image: '/spy.jpg',
+    detail: spyPlayer.role === 'white' ? 'Bạn không có từ khóa. Lắng nghe để suy luận.' : 'Ghi nhớ từ khóa và đưa gợi ý khi đến lượt.',
+  };
+  const players = game.players.map(p => {
+    const w = state?.players.find(q => q.id === p.id), s = game.spy?.players.find(q => q.id === p.id);
+    const reveal = me.host || game.phase === 'ended' || game.spy?.eliminations.some(e => e.id === p.id && e.revealed);
+    return { ...p, online: online.has(p.id), seen: game.seen.includes(p.id),
+      role: reveal ? (w?.role ? wolf.roleLabel[w.role] : s?.role ? spyRoleLabel[s.role] : undefined) : undefined,
+      word: (me.host || game.phase === 'ended') && s?.role ? s.role === 'white' ? 'Không có từ khóa' : game.spy?.words?.[s.role] : undefined };
+  });
+  const publicLog = state ? state.log.filter(line => /^Sáng ngày|bị treo cổ|Hủy treo cổ/.test(line) || line.includes('bị treo cổ.')) : game.spy?.log ?? [];
+  return { protocol: 2, gameId: game.gameId, code: game.code, phase: game.phase, phaseId: game.phaseId, version: game.version,
+    paused: game.paused, pauseReason: game.pauseReason, remainingMs: game.remainingMs, deadline: game.deadline, serverTime: Date.now(),
+    me, players, secret, task, choice: game.choices[id], messages: game.messages[id] ?? [],
+    phaseLabel: game.phase === 'night' && me.host && role ? `Đêm · ${wolf.roleLabel[role]}` : phaseLabels[game.phase] ?? game.phase,
+    round: state?.day ?? game.spy?.clueRound ?? 0, winner: game.winner,
+    recap: game.phase === 'ended' ? state ? summarizeModeratorGame(state) : spy.spyRecap(game.spy!) : undefined,
+    choices: me.host ? game.choices : undefined, actors: me.host ? nightActors(game) : undefined,
+    hostWolf: me.host ? state : undefined, hostSpy: me.host ? game.spy : undefined,
+    speaker: game.spy?.phase === 'white-guess' ? game.spy.whiteQueue[0] : game.spy?.order[game.spy.spoken.length],
+    clueNotes: game.spy?.clueNotes, quota: game.spy ? spy.spyVoteQuota(game.spy) : 1,
+    log: me.host ? state?.log ?? game.spy?.log ?? [] : publicLog };
+}

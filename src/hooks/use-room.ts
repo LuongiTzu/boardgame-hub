@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Command, RoomView } from '../../shared/game';
+import type { OnlineCommand, OnlineView } from '../../shared/online';
 import { api, ApiError } from '../lib/api';
 import { db, type Session } from '../lib/db';
-export function useRoom(session: Session) {
-  const [room, setRoom] = useState<RoomView>();
+export function useRoom<V extends RoomView | OnlineView = RoomView, C extends Command | OnlineCommand = Command>(session: Session) {
+  const [room, setRoom] = useState<V>();
   const [status, setStatus] = useState<'connecting' | 'online' | 'offline' | 'invalid' | 'elsewhere'>('connecting');
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
-  const socket = useRef<WebSocket | undefined>(undefined); const alive = useRef(true); const latest = useRef<RoomView | undefined>(undefined);
+  const socket = useRef<WebSocket | undefined>(undefined); const alive = useRef(true); const latest = useRef<V | undefined>(undefined);
   const sending = useRef(false); const reconnectNow = useRef<() => void>(() => {});
   const pendingKey = `${session.code}:${session.playerId}`;
-  const update = useCallback((value: RoomView) => {
+  const update = useCallback((value: V) => {
     if (latest.current && value.version < latest.current.version) return;
     latest.current = value; setRoom(value);
     if (value.phase === 'ended') {
@@ -22,7 +23,7 @@ export function useRoom(session: Session) {
     try {
       const pending = await db.pending.get(pendingKey);
       if (!pending) return;
-      const result = await api<{ room: RoomView }>(`/rooms/${session.code}/command`, { token: session.token, data: pending.command });
+      const result = await api<{ room: V }>(`/rooms/${session.code}/command`, { token: session.token, data: pending.command });
       await db.pending.delete(pendingKey); if (alive.current) { update(result.room); setError(''); }
     } catch (e) {
       if (e instanceof ApiError && e.status >= 400 && e.status < 500) await db.pending.delete(pendingKey);
@@ -71,7 +72,7 @@ export function useRoom(session: Session) {
       if (document.visibilityState === 'hidden' || locked) return;
       if (socket.current?.readyState === WebSocket.OPEN) {
         if (Date.now() - lastPong > 40_000) socket.current.close();
-        else { socket.current.send('ping'); void api<{ room: RoomView }>(`/rooms/${session.code}`, { token: session.token }).then(r => { if (!stopped) update(r.room); }).catch(() => {}); }
+        else { socket.current.send('ping'); void api<{ room: V }>(`/rooms/${session.code}`, { token: session.token }).then(r => { if (!stopped) update(r.room); }).catch(() => {}); }
       } else { clearTimeout(timer); void connect(); }
     };
     reconnectNow.current = foreground;
@@ -87,7 +88,7 @@ export function useRoom(session: Session) {
     void connect();
     return () => { stopped = true; alive.current = false; clearTimeout(timer); clearInterval(heartbeat); socket.current?.close(1000, 'Rời màn hình phòng'); document.removeEventListener('visibilitychange', foreground); window.removeEventListener('online', foreground); window.removeEventListener('offline', offline); };
   }, [session.code, session.token, update, flush]);
-  const send = async (command: Omit<Command, 'id' | 'phaseId'>) => {
+  const send = async (command: Omit<C, 'id' | 'phaseId'>) => {
     if (!latest.current || status !== 'online' || sending.current) return;
     try {
       if (await db.pending.get(pendingKey)) { await flush(); return; }
