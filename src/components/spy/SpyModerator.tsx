@@ -8,8 +8,8 @@ import { SpyWordCard } from './SpyWordCard';
 import { addSpyPlayer, defaultSpySetup, spyRoleLabel, suggestSpyCounts } from '../../../shared/games/spy-setup';
 import {
   beginSpyVote, commitSpyVote, continueSpyReveal, createSpyGame, drawSpyFirst, drawSpyRoles, drawSpyWords,
-  finishSpySpeaker, guessSpyWhite, settleSpySession, spyClock, spyRecap, spyVoteQuota, spyWinnerLabel,
-  startSpyClues, tieSpyVote, viewSpyCard, type SpyGame, type SpySession, type SpySnapshot,
+  finishSpySpeaker, guessSpyWhite, settleSpySession, spyClock, spyRecap, spyVoteQuota, spyWinnerName,
+  startSpyClues, tieSpyVote, viewSpyCard, noteSpyClue, type SpyGame, type SpySession,
 } from '../../../shared/games/spy-moderator';
 import './spy-moderator.css';
 
@@ -19,18 +19,20 @@ const phaseTitle:Record<SpyGame['phase'],string>={
   deal:'Mở thẻ bí mật',clues:'Lượt nói gợi ý',discussion:'Tranh luận',vote:'Chọn người bị loại',
   reveal:'Công bố vai', 'white-guess':'Kẻ Trắng đoán từ',ended:'Kết quả ván chơi',
 };
-function DrawAnimation({label}:{label:string}) {
-  return <div className="spy-draw-animation" role="status"><Shuffle size={44}/><strong>{label}</strong><span>Đang quay…</span></div>;
+function DrawAnimation({label,options}:{label:string;options:string[]}) {
+  const [index,setIndex]=useState(0);
+  useEffect(()=>{const timer=setInterval(()=>setIndex(value=>value+1),75);return()=>clearInterval(timer);},[]);
+  return <div className="spy-draw-animation" role="status"><Shuffle size={28}/><strong>{label}</strong><div className="spy-draw-value" aria-hidden="true">{options[index%options.length]}</div><span>Đang quay…</span></div>;
 }
 
 export function SpyModerator() {
   const [session,setSession]=useState<SpySession>();
-  const current=useRef<SpySession>();
+  const current=useRef<SpySession | undefined>(undefined);
   const [status,setStatus]=useState('Đang tải…'),[error,setError]=useState('');
   const [selected,setSelected]=useState<string[]>([]),[card,setCard]=useState<string>();
   const [showSecrets,setShowSecrets]=useState(false),[guess,setGuess]=useState(''),[joinName,setJoinName]=useState('');
   const [draw,setDraw]=useState('');
-  const drawTimeout=useRef<ReturnType<typeof setTimeout>>();
+  const drawTimeout=useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const queue=useRef(Promise.resolve());
   const anchor=useRef<HTMLHeadingElement>(null);
   const mounted=useRef(true);
@@ -49,6 +51,7 @@ export function SpyModerator() {
   };
   useEffect(()=>{
     mounted.current=true;
+    document.body.classList.add('spy-theme');
     void Promise.all([db.settings.get(storageKey),db.hostDrafts.get('spy')]).then(([saved,draft])=>{
       if(!mounted.current)return;
       let value:SpySession;
@@ -64,9 +67,10 @@ export function SpyModerator() {
       }
       current.current=value;setSession(value);setStatus(saved?'Đã khôi phục trên thiết bị':'Đã sẵn sàng');
     }).catch(cause=>{if(mounted.current)setError(cause instanceof Error?cause.message:'Không mở được dữ liệu đã lưu.');});
-    return()=>{mounted.current=false;clearTimeout(drawTimeout.current);};
+    return()=>{mounted.current=false;clearTimeout(drawTimeout.current);document.body.classList.remove('spy-theme');};
   },[]);
   const game=session?.game;
+  useEffect(()=>{if(error)anchor.current?.scrollIntoView({behavior:'instant',block:'start'});},[error]);
   useEffect(()=>{
     const frame=requestAnimationFrame(()=>anchor.current?.scrollIntoView({behavior:'instant',block:'start'}));
     return()=>cancelAnimationFrame(frame);
@@ -98,7 +102,7 @@ export function SpyModerator() {
     {!session?<p>Đang mở dữ liệu…</p>:!game?<SpySetup setup={session.setup} roster={session.roster}
       onChange={setup=>commit({...current.current!,setup})} onRoster={roster=>commit({...current.current!,roster})} onAdd={add}
       onStart={()=>{try{const old=current.current!;commit({...old,game:createSpyGame(old.setup,old.roster),undo:[]});}catch(cause){setError(cause instanceof Error?cause.message:'Chưa bắt đầu được ván.');}}}/>:<>
-      {draw&&<DrawAnimation label={draw}/>}
+      {draw&&<DrawAnimation label={draw} options={draw.includes('vai')?Object.values(spyRoleLabel):draw.includes('từ')?['Cặp từ 01','Cặp từ 02','Cặp từ 03','Cặp từ 04']:active.filter(p=>game.clueRound>1||game.setup.allowWhiteFirst||p.role!=='white').map(p=>p.name)}/>}
       <fieldset className="spy-play" disabled={!!draw}>
         {game.phase==='draw-roles'&&<section className="spy-section"><p>{game.players.length} người · {game.setup.counts.civilian} Dân · {game.setup.counts.spy} Gián điệp · {game.setup.counts.white} Trắng.</p><p className="small-note">{previewNames}</p><Button onClick={()=>spin('Chia vai ngẫu nhiên',drawSpyRoles)}><Shuffle size={18}/>Quay chia vai</Button></section>}
         {game.phase==='draw-words'&&<section className="spy-section"><p>Đã chia đủ vai. Mỗi người nhận một vai và chưa ai xem thẻ.</p><p>{game.setup.wordMode==='random'?'Quay một cặp từ tương đồng. Dân cùng một từ, Gián điệp cùng từ còn lại, Kẻ Trắng không có từ.':'Dùng đúng cặp từ và phe mà quản trò đã chuẩn bị.'}</p><Button onClick={()=>spin('Chọn từ khóa',drawSpyWords)}><Shuffle size={18}/>{game.setup.wordMode==='random'?'Quay cặp từ':'Dùng cặp từ đã chuẩn bị'}</Button></section>}
@@ -109,10 +113,11 @@ export function SpyModerator() {
         </section>}
         {game.phase==='clues'&&<section className="spy-section"><p className="eyebrow">VÒNG GỢI Ý {game.clueRound} · TRƯỚC VOTE {game.voteRound}</p>
           <h3 className="spy-speaker">{speaker?.name}</h3><p>Đưa một gợi ý, không nói trực tiếp từ khóa.</p>
+          {speaker&&<label className="spy-current-clue">Gợi ý của {speaker.name}<input aria-label={`Gợi ý của ${speaker.name}`} maxLength={240} placeholder="Ghi từ hoặc câu người này vừa nói…" value={game.clueNotes?.[game.clueRound]?.[speaker.id]??''} onChange={e=>{const old=current.current!;commit({...old,game:noteSpyClue(old.game!,speaker.id,game.clueRound,e.target.value)});}}/></label>}
           <p>{game.spoken.length}/{game.order.length} người đã nói.{game.cluesBeforeVote>1?' Còn thêm một vòng gợi ý trước khi vote.':''}</p>
           <Button onClick={()=>action(finishSpySpeaker)}>Đã nói · {game.spoken.length+1===game.order.length?'Kết thúc vòng':'Người tiếp theo'}</Button>
           {game.spoken.length===0&&<Button variant="ghost" onClick={()=>spin('Chọn lại người nói đầu',drawSpyFirst)}><Shuffle size={18}/>Quay lại người nói đầu</Button>}
-          <ol className="spy-speaking-order">{game.order.map(id=>{const p=game.players.find(p=>p.id===id)!;return <li key={id} aria-current={speaker?.id===id?'step':undefined}>{p.name}<small>{game.spoken.includes(id)?'Đã nói':speaker?.id===id?'Đang nói':'Chờ lượt'}</small></li>;})}</ol>
+          <ol className="spy-speaking-order">{game.order.map(id=>{const p=game.players.find(p=>p.id===id)!;return <li key={id} aria-current={speaker?.id===id?'step':undefined}><div><strong>{p.name}</strong><small>{game.spoken.includes(id)?'Đã nói':speaker?.id===id?'Đang nói':'Chờ lượt'}</small></div><input aria-label={`Ghi chú vòng ${game.clueRound} của ${p.name}`} maxLength={240} placeholder="Gợi ý đã nói…" value={game.clueNotes?.[game.clueRound]?.[id]??''} onChange={e=>{const old=current.current!;commit({...old,game:noteSpyClue(old.game!,id,game.clueRound,e.target.value)});}}/></li>;})}</ol>
           {game.eliminations.some(e=>!e.revealed)&&<p className="spy-secret-note">Người bị loại ở vote đầu đã ngừng chơi. Vai sẽ công bố sau vote thứ hai.</p>}
         </section>}
         {(game.phase==='discussion'||game.phase==='vote')&&<>
@@ -135,13 +140,14 @@ export function SpyModerator() {
           <form onSubmit={e=>{e.preventDefault();if(guess.trim())action(g=>guessSpyWhite(g,guess));}}><label>Đáp án người chơi<input value={guess} maxLength={80} autoComplete="off" onChange={e=>setGuess(e.target.value)}/></label><Button disabled={!guess.trim()}>Chốt đáp án</Button></form>
           <Button variant="ghost" onClick={()=>action(g=>guessSpyWhite(g,''))}>Không đoán · Tính sai</Button>
         </section>}
-        {game.phase==='ended'&&game.result&&<section className="spy-section"><h3 className="spy-victory">{spyWinnerLabel[game.result.winner]} thắng</h3><p className="mod-game-recap">{spyRecap(game)}</p>
+        {game.phase==='ended'&&game.result&&<section className="spy-section"><h3 className="spy-victory">{spyWinnerName(game)} thắng</h3><p className="mod-game-recap">{spyRecap(game)}</p>
           <p>Dân thường: <strong>{game.words?.civilian}</strong> · Gián điệp: <strong>{game.words?.spy}</strong></p>
           {game.setup.scoring&&<><h3>Điểm ván này</h3><ul className="spy-revealed">{game.result.awards.map(p=><li key={p.id}><span>{p.name}</span><strong>+{p.points}</strong></li>)}</ul><p className="small-note">Đã cộng cho cả phe thắng, kể cả người bị loại. Tải lại trang không cộng lần nữa.</p></>}
           <Button onClick={prepareNext}><RotateCcw size={18}/>Chuẩn bị ván tiếp</Button></section>}
         {session.undo.length>0&&<Button variant="ghost" onClick={undo}><ArrowLeft size={18}/>Hoàn tác bước vừa chốt</Button>}
         {game.phase!=='ended'&&<Button variant="ghost" onClick={()=>{if(confirm('Hủy ván này và về chuẩn bị? Ván chưa kết thúc sẽ không được cộng điểm.'))prepareNext();}}>Hủy ván · Về chuẩn bị</Button>}
       </fieldset>
+      {game.clueNotes&&Object.values(game.clueNotes).some(notes=>Object.values(notes).some(text=>text.trim()))&&<section className="spy-section"><details className="spy-clue-history"><summary>Gợi ý các vòng đã ghi</summary>{Object.entries(game.clueNotes).map(([round,notes])=><div key={round}><h3>Vòng {round}</h3><ul className="spy-revealed">{game.players.filter(p=>notes[p.id]?.trim()).map(p=><li key={p.id}><strong>{p.name}</strong><span>{notes[p.id]}</span></li>)}</ul></div>)}</details></section>}
       <section className="spy-section"><Button variant="secondary" aria-expanded={showSecrets} onClick={()=>setShowSecrets(value=>!value)}>{showSecrets?<EyeOff size={18}/>:<Eye size={18}/>} {showSecrets?'Ẩn thông tin quản trò':'Hiện thông tin riêng của quản trò'}</Button>
         {showSecrets&&<div className="spy-private-notes"><p className="eyebrow">CHỈ QUẢN TRÒ · KHÔNG ĐƯA MÀN HÌNH NÀY CHO NGƯỜI CHƠI</p>
           {game.words&&<p>Dân: {game.words.civilian} · Gián điệp: {game.words.spy}</p>}
@@ -153,6 +159,6 @@ export function SpyModerator() {
         <form className="inline-form" onSubmit={e=>{e.preventDefault();if(add(joinName))setJoinName('');}}><input aria-label="Tên người vào ván sau" maxLength={24} value={joinName} onChange={e=>setJoinName(e.target.value)}/><Button>Thêm</Button></form></section>}
     </>}
     {session&&session.setup.scoring&&<section className="spy-section"><h3><Users size={18}/> Bảng điểm của nhóm</h3><ol className="spy-scoreboard">{[...session.roster].sort((a,b)=>b.score-a.score).map(p=><li key={p.id}><span>{p.name}</span><strong>{p.score}</strong></li>)}</ol><p className="small-note">Thắng: Dân +2 · Gián điệp +8 · Kẻ Trắng +5.</p></section>}
-    {game&&openPlayer&&<SpyWordCard key={openPlayer.id} game={game} player={openPlayer} onClose={seen=>{setCard(undefined);if(seen){const old=current.current!;commit({...old,game:viewSpyCard(old.game!,openPlayer.id)});}}/>}
+    {game&&openPlayer&&<SpyWordCard key={openPlayer.id} game={game} player={openPlayer} onClose={seen=>{setCard(undefined);if(seen){const old=current.current!;commit({...old,game:viewSpyCard(old.game!,openPlayer.id)});}}}/>}
   </div>;
 }

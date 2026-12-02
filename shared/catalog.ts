@@ -13,7 +13,7 @@ export const games: readonly GameDefinition[] = [
   { id: 'werewolf', name: 'Ma Sói', tagline: 'Khi màn đêm buông xuống…',
     description: 'Những vai bí mật, những cuộc tranh luận và một ngôi làng đầy nghi ngờ.', multiplayer: 'prototype' },
   { id: 'spy', name: 'Kẻ gián điệp', tagline: 'Có một bí mật giữa chúng ta.',
-    description: 'Chọn cách chơi cùng nhóm bạn. Bộ luật và các tính năng riêng sẽ được cập nhật sau.', multiplayer: 'planned' },
+    description: 'Nhận từ bí mật, đưa gợi ý và tìm người đang trà trộn. Quản trò chia vai, điều hành lượt và tính điểm cho cả nhóm.', multiplayer: 'planned' },
 ];
 export const modes: { id: PlayMode; name: string; subtitle: string; description: string; features: string[] }[] = [
   { id: 'moderator', name: 'Chế độ quản trò', subtitle: 'Một thiết bị cho người điều hành',

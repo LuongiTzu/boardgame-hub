@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { CircleHelp, Eye, LockKeyhole, Monitor, Moon, Plus, Radio, Shield, Smartphone, Users, X } from 'lucide-react';
+import { Eye, LockKeyhole, Monitor, Moon, Radio, Shield, Smartphone } from 'lucide-react';
 import { games, modes, gameById, type GameDefinition, type GameId, type PlayMode } from '../../shared/catalog';
-import { db, type HostDraft } from '../lib/db';
 import { Button } from './ui/button';
 import { WolfArt } from './WolfArt';
 import { WerewolfModerator } from './WerewolfModerator';
+import { SpyModerator } from './spy/SpyModerator';
 
 type Selection = { gameId?: GameId; mode?: PlayMode };
 function readSelection(): Selection {
@@ -60,31 +60,9 @@ export function GameHub({ renderOnline }: { renderOnline(game: GameDefinition): 
       <nav className="hub-breadcrumb" aria-label="Vị trí trong thư viện game"><button onClick={() => choose({})}>Thư viện game</button><span>/</span><button onClick={() => choose({ gameId: game.id })} aria-current={!selection.mode ? 'page' : undefined}>{game.name}</button>{selection.mode && <><span>/</span><span aria-current="page">{selection.mode === 'moderator' ? 'Quản trò' : 'Nhiều người chơi'}</span></>}</nav>
       <div className="page-intro game-title"><span className={`game-symbol game-symbol-${game.id}`}>{game.id === 'werewolf' ? <Moon size={28}/> : <Eye size={28}/>}</span><div><p className="eyebrow">{selection.mode ? 'CÁCH CHƠI CỦA NHÓM' : 'CHỌN CÁCH CHƠI'}</p><h1>{game.name}</h1><p>{selection.mode ? modes.find(mode => mode.id === selection.mode)?.subtitle : 'Cả hai chế độ đều có quản trò điều hành.'}</p></div></div>
       {!selection.mode ? <div className="mode-grid">{modes.map(mode => <article className="panel mode-card" key={mode.id}><span className="mode-icon">{mode.id === 'moderator' ? <Monitor size={28}/> : <Smartphone size={28}/>}</span><h2>{mode.name}</h2><p className="mode-subtitle">{mode.subtitle}</p><p>{mode.description}</p><ul>{mode.features.map(feature => <li key={feature}>{feature}</li>)}</ul><Button className="full-width" variant={mode.id === 'moderator' ? 'secondary' : 'default'} onClick={() => choose({ gameId: game.id, mode: mode.id })}>Chọn {mode.name.toLocaleLowerCase('vi')}</Button></article>)}</div>
-      : selection.mode === 'moderator' ? game.id === 'werewolf' ? <WerewolfModerator/> : <ModeratorSetup key={game.id} game={game}/>
+      : selection.mode === 'moderator' ? game.id === 'werewolf' ? <WerewolfModerator/> : <SpyModerator/>
       : game.multiplayer === 'prototype' ? <div className="online-setup"><div className="panel online-description"><Radio size={28}/><h2>Quản trò điều hành.<br/>Cả nhóm cùng kết nối.</h2><p>Bạn tạo phòng để làm quản trò. Bạn bè dùng link hoặc mã QR để vào phòng trên điện thoại riêng.</p><div className="feature-rule"><LockKeyhole size={19}/><p>Thông tin riêng chỉ hiện cho đúng người.<br/><span>Quản trò vẫn quyết định chuyển lượt.</span></p></div><div className="notice">Ma Sói online đang dùng bộ luật thử nghiệm hiện có. Bộ luật chính thức của nhóm sẽ được cập nhật sau.</div></div>{renderOnline(game)}</div>
       : <section className="panel coming-soon"><span className="mode-icon"><Smartphone size={30}/></span><h2>Kẻ gián điệp · Nhiều người chơi</h2><p>Chế độ này đang được chuẩn bị. Phòng chơi, nội dung riêng trên mỗi màn hình và thao tác của quản trò sẽ được bổ sung sau khi chốt luật.</p><p>Hiện chưa thể tạo phòng hoặc bắt đầu ván Kẻ gián điệp.</p><Button variant="secondary" onClick={() => choose({ gameId: game.id, mode: 'moderator' })}>Chuẩn bị danh sách với quản trò</Button><Button variant="ghost" onClick={() => choose({ gameId: game.id })}>Đổi chế độ</Button></section>}
     </>}
   </section>;
-}
-
-function ModeratorSetup({ game }: { game: GameDefinition }) {
-  const [draft, setDraft] = useState<HostDraft>(); const [name, setName] = useState('');
-  const [status, setStatus] = useState('Đang đọc bản chuẩn bị…'); const [error, setError] = useState('');
-  useEffect(() => {
-    let disposed = false;
-    void db.hostDrafts.get(game.id).then(value => {
-      if (!disposed) { setDraft(value ?? { gameId: game.id, hostName: '', players: [], notes: '', updatedAt: Date.now() }); setStatus(value ? 'Đã mở bản lưu trên thiết bị' : 'Chưa có dữ liệu chuẩn bị'); }
-    }).catch(() => { if (!disposed) setError('Không truy cập được bộ nhớ thiết bị. Hãy cho phép lưu dữ liệu rồi tải lại.'); });
-    return () => { disposed = true; };
-  }, [game.id]);
-  const change = (next: HostDraft) => {
-    const value = { ...next, updatedAt: Date.now() }; setDraft(value); setStatus('Đang lưu…');
-    void db.hostDrafts.put(value).then(() => { setStatus('Đã lưu trên thiết bị'); setError(''); }).catch(() => { setError('Chưa lưu được thay đổi. Hãy kiểm tra dung lượng thiết bị.'); setStatus('Chưa lưu'); });
-  };
-  return <div className="moderator-setup"><section className="panel"><div className="section-title"><h2><Shield size={22}/> Bàn chuẩn bị của quản trò</h2><span aria-live="polite">{status}</span></div><p>Chỉ bạn dùng màn hình này. Bạn bè không cần vào phòng hay dùng điện thoại.</p>{error && <div className="notice" role="alert">{error}</div>}{draft && <>
-    <label>Tên quản trò<input maxLength={24} value={draft.hostName} placeholder="Ví dụ: Lu" onChange={e => change({ ...draft, hostName: e.target.value })}/></label>
-    <form className="inline-form" onSubmit={e => { e.preventDefault(); const trimmed = name.trim(); if (!trimmed) return; if (draft.players.some(p => p.toLocaleLowerCase('vi') === trimmed.toLocaleLowerCase('vi'))) { setError('Tên này đã có trong danh sách.'); return; } if (draft.players.length >= 50) { setError('Danh sách chuẩn bị tối đa 50 người.'); return; } change({ ...draft, players: [...draft.players, trimmed] }); setName(''); }}><input aria-label="Tên người chơi" maxLength={24} placeholder="Thêm người chơi" value={name} onChange={e => setName(e.target.value)}/><Button size="icon" aria-label="Thêm vào danh sách"><Plus size={19}/></Button></form>
-    <div className="section-title"><h3><Users size={18}/> Danh sách người chơi</h3><span>{draft.players.length} người</span></div>{draft.players.length === 0 ? <p className="muted">Thêm tên bạn bè để chuẩn bị cho buổi chơi.</p> : <ul className="draft-players">{draft.players.map((player, index) => <li key={player}><span className={`avatar avatar-${index % 4}`}>{player[0].toUpperCase()}</span><span>{player}</span><button className="icon-plain" aria-label={`Xóa ${player}`} onClick={() => change({ ...draft, players: draft.players.filter(p => p !== player) })}><X size={17}/></button></li>)}</ul>}
-    <label>Ghi chú của quản trò<textarea rows={5} maxLength={5000} placeholder="Những điều cần nhớ cho buổi chơi…" value={draft.notes} onChange={e => change({ ...draft, notes: e.target.value })}/></label><p className="small-note">Danh sách và ghi chú của {game.name} lưu riêng trên máy này. Không có link mời hoặc màn hình người chơi trong chế độ quản trò.</p>
-  </>}</section><aside><section className="panel"><h3><CircleHelp size={18}/> Đang chuẩn bị bộ luật</h3><p>Hiện bạn có thể chuẩn bị danh sách và ghi chú. Chia vai, điều hành lượt và tính kết quả sẽ được bổ sung theo luật {game.name} của nhóm.</p><p>Chưa có thao tác bắt đầu ván trong chế độ này.</p></section><section className="panel"><h3><Monitor size={18}/> Một máy, chơi trực tiếp</h3><p>Bạn thông báo bằng lời và điều hành buổi chơi. Dữ liệu chuẩn bị dùng được offline sau khi ứng dụng đã tải.</p><p>Các công cụ chung như đồng hồ, chia đội và bảng điểm nằm ở mục Tiện ích.</p></section></aside></div>;
 }

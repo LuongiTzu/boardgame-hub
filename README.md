@@ -1,19 +1,33 @@
 # BoardGameWithLu
 
-PWA tiếng Việt hỗ trợ nhiều board game trên điện thoại. Luồng chính: **chọn game → chọn chế độ → chuẩn bị/tham gia**. Ma Sói có chế độ quản trò trên một máy; chế độ nhiều người chơi vẫn là bản thử nghiệm. Kẻ gián điệp đang chờ luật chơi.
+PWA tiếng Việt hỗ trợ nhiều board game trên điện thoại. Luồng chính: **chọn game → chọn chế độ → chuẩn bị/tham gia**. Ma Sói và Kẻ gián điệp có chế độ quản trò trên một máy; Ma Sói nhiều người chơi vẫn là bản thử nghiệm.
 
 ## Game và chế độ
 
 | Game | Chế độ quản trò | Chế độ nhiều người chơi |
 | --- | --- | --- |
 | Ma Sói | Chọn số người, cấu hình vai theo ba phe, ghi vai và dùng kỹ năng trong cùng lượt đêm đầu, điều hành đêm/ngày, biểu quyết, tính thắng và lưu ván trên máy | Giữ bản thử nghiệm có sẵn: phòng, vai, lượt, reconnect |
-| Kẻ gián điệp | Chuẩn bị danh sách/ghi chú trên một máy; chưa chia vai/tính kết quả | Màn hình chờ tính năng; chưa tạo phòng hoặc chạy luật |
+| Kẻ gián điệp | Quay vai/từ/người đầu, mở thẻ riêng, điều hành gợi ý/vote, Kẻ Trắng đoán từ, điểm nhóm, kho từ và Gemini | Màn hình chờ tính năng; chưa tạo phòng hoặc chạy luật |
 
 **Chế độ quản trò:** một người dùng ứng dụng, điều hành nhóm trực tiếp bằng lời. Ván Ma Sói lưu trong IndexedDB sau mỗi bước, có hoàn tác 20 bước gần nhất và mở lại đúng lượt trên cùng thiết bị; dùng được offline sau khi tải PWA. Không tạo phòng online hoặc yêu cầu bạn bè dùng điện thoại. Dữ liệu chỉ nằm trên thiết bị/trình duyệt hiện tại, nên xóa dữ liệu trình duyệt hoặc đổi máy sẽ mất ván.
 
 **Chế độ nhiều người chơi:** vẫn có quản trò; người chơi vào phòng trên máy riêng. Một số thông tin riêng và thông báo lượt hiển thị trên màn hình người chơi. Phạm vi tự động hóa và luật cần được chốt riêng cho từng game; hệ thống không tự thay quản trò.
 
-Danh mục nằm ở `shared/catalog.ts`; luật Ma Sói quản trò nằm ở `shared/games/werewolf-moderator.ts`, luật nhiều người chơi thử nghiệm nằm ở `shared/games/werewolf.ts`. Kẻ gián điệp chưa có engine; API từ chối yêu cầu tạo phòng game chưa sẵn sàng. Link phòng cũ `/?room=...`, phiên cũ và dữ liệu IndexedDB v1 được giữ tương thích.
+Danh mục nằm ở `shared/catalog.ts`; luật Ma Sói quản trò nằm ở `shared/games/werewolf-moderator.ts`, luật nhiều người chơi thử nghiệm nằm ở `shared/games/werewolf.ts`. Luật Gián điệp quản trò nằm ở `shared/games/spy-moderator.ts`; API vẫn từ chối tạo phòng Gián điệp nhiều người chơi. Link phòng cũ `/?room=...`, phiên cũ và dữ liệu IndexedDB v1 được giữ tương thích.
+
+## Kẻ gián điệp: kho từ, Gemini và ghi gợi ý
+
+Chế độ quản trò dùng bảng màu navy–cam riêng. Kho có sẵn 48 cặp từ, 6 chủ đề và 4 mức/phong cách: Dễ, Trung bình, Khó, Siêu hài hước. Mỗi cặp có điểm chung và khác biệt để quản trò đánh giá. Chọn bộ lọc rồi quay ngẫu nhiên, hoặc bấm dùng một cặp cụ thể. Cặp tự nhập/Gemini được lưu riêng trên thiết bị và dùng offline; không thay cặp từ của ván đang chạy.
+
+**Chỗ gắn key:** Kẻ gián điệp → Quản trò → Kho cặp từ khóa → **Gemini · Tạo cặp từ** → ô **Gemini API key**. Không cần sửa mã nguồn hoặc đặt biến `VITE_*`. Mặc định key chỉ giữ trong tab; muốn dùng lại sau khi đóng trình duyệt, chọn **Nhớ key trên thiết bị này** và **Lưu cấu hình Gemini**. Nút **Quên key** xóa key khỏi tab và bản lưu. Key tách khỏi dữ liệu ván, hoàn tác và kho từ.
+
+Chọn một chủ đề và mức độ, nhập số cặp (1–10), rồi bấm **Tạo cặp từ bằng Gemini**. Xem điểm chung/khác biệt trước khi lưu từng cặp hoặc dùng cho ván tiếp theo. Có thể đổi model sang model key được phép dùng. Mặc định là `gemini-3.5-flash-lite`; chức năng dùng quota/gói Gemini của chính key, không tự bật thanh toán. Kho có sẵn và tự nhập không gọi Gemini.
+
+Yêu cầu đi qua `/api/spy/words` → Worker → Google, chỉ có chủ đề, mức độ và ý tưởng tạo từ; không gửi tên người chơi hay ghi chú ván. Key chuyển bằng header, không nhúng vào bản build, không lưu trên Worker và không ghi log. API dùng JSON schema, timeout 45 giây, giới hạn 10 lần/phút/IP, không tự thử lại khi hết quota. Khi chạy local cần cả backend (`npm.cmd run dev`), không chỉ `dev:web`. Khi deploy tính năng này phải cập nhật Worker (`npm.cmd run deploy:api`) và Pages.
+
+Tài liệu tích hợp: [Gemini generateContent](https://aistudio.google.com/api-reference/generate-content), [bảo vệ API key](https://aistudio.google.com/docs/api-key), [model Gemini](https://aistudio.google.com/docs/models). Chưa có key thật thì kiểm tra bằng phản hồi giả lập; thử thực tế bằng key của quản trò trong giao diện.
+
+Khi đang nói gợi ý, quản trò nhập ngay dưới tên người nói hoặc sửa ở hàng người chơi. Ghi chú tự lưu theo người/vòng, không tự chuyển lượt; mục **Gợi ý các vòng đã ghi** vẫn xem được khi tranh luận và cuối ván.
 
 ## Bản đã deploy
 
