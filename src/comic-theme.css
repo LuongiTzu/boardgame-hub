@@ -1,0 +1,169 @@
+@import '@fontsource/bungee/400.css';
+@import '@fontsource-variable/nunito-sans/index.css';
+
+:root {
+  --wolf-accent: #89d6ff;
+  --wolf-panel: #112e43;
+  --spy-accent-color: #ffb747;
+  --spy-panel: #392719;
+  --lime: #ffd477;
+  --muted: #d4dfed;
+  --border: #506985;
+  --panel: #10243c;
+  --radius: 3px;
+  background: #091a2c;
+  color: #f9f5eb;
+  font-family: 'Segoe UI', Arial, sans-serif;
+}
+body {
+  --comic-bg: #091a2c;
+  --comic-accent: var(--lime);
+  --comic-panel: var(--panel);
+  --comic-input: #0a1d32;
+  --comic-edge: var(--border);
+  --comic-muted: var(--muted);
+  --scene-opacity: .20;
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  background-color: var(--comic-bg);
+  color: #f9f5eb;
+}
+body[data-game=hub] { --scene-opacity: .98; }
+body::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 auto;
+  height: clamp(550px, 48vw, 800px);
+  pointer-events: none;
+  opacity: var(--scene-opacity);
+  background:
+    linear-gradient(to bottom, #091a2c99, transparent 37%, transparent 63%, var(--comic-bg)),
+    linear-gradient(90deg, #061526ba, #0615263d 55%, transparent),
+    url('/art/campfire-forest.webp') center 70% / cover no-repeat;
+}
+body[data-game=werewolf] {
+  --lime: var(--wolf-accent);
+  --comic-bg: #0b1e2f;
+  --panel: var(--wolf-panel);
+  --border: #59849d;
+  --muted: #cde4f3;
+}
+body[data-game=spy] {
+  --lime: var(--spy-accent-color);
+  --comic-bg: #201b1a;
+  --panel: var(--spy-panel);
+  --border: #8d6844;
+  --muted: #efdbc6;
+  --comic-input: #251e19;
+  background-color: var(--comic-bg);
+}
+body h1,body h2,body h3,body .brand{font-family:'Nunito Sans Variable','Segoe UI',sans-serif;font-weight:900;letter-spacing:-.025em;color:#fff}
+body h1{letter-spacing:-.045em;text-shadow:3px 3px 0 #060411;line-height:1.12}
+body h2{font-size:clamp(1.45rem,3vw,2rem);line-height:1.25}
+body h3{font-size:1.12rem;line-height:1.4}
+body p,body .small-note{color:var(--comic-muted)}
+body .eyebrow{font:800 .75rem/1.5 'Nunito Sans Variable','Segoe UI',sans-serif;letter-spacing:.14em;color:var(--comic-accent)}
+body strong,body b{font-weight:800}
+body label{color:#f3edff;font-weight:650}
+body input,body select,body textarea{background-color:var(--comic-input);color:#fff;border:2px solid var(--comic-edge);border-radius:2px;box-shadow:none}
+body input::placeholder,body textarea::placeholder{color:#aaa5bd}
+body input:focus,body select:focus,body textarea:focus{border-color:var(--comic-accent);box-shadow:0 0 0 2px #ffffff22}
+body select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='white' stroke-width='2'/%3E%3C/svg%3E")}
+body .button{font-family:'Nunito Sans Variable','Segoe UI',sans-serif;font-weight:800;letter-spacing:.01em;border:2px solid #080614;border-radius:3px;box-shadow:3px 3px 0 #080614;min-height:46px}
+body .button-primary{background:var(--comic-accent);color:#161125}
+body .button-primary:hover:not(:disabled){background:var(--comic-accent);filter:brightness(1.12)}
+body .button-secondary{background:var(--comic-panel);color:#fff;border-color:var(--comic-edge)}
+body .button-secondary:hover:not(:disabled){background:var(--comic-input)}
+body .button-ghost{background:transparent;color:var(--comic-muted);box-shadow:none;border-color:transparent}
+body .button-ghost:hover:not(:disabled){background:var(--comic-panel);color:#fff}
+body .button:active:not(:disabled){transform:translate(2px,2px);box-shadow:1px 1px 0 #080614}
+body .panel{background:var(--comic-panel);border:2px solid var(--comic-edge);border-radius:3px}
+body .brand-icon{background:var(--comic-accent);color:#171126;border:2px solid #080614;border-radius:3px;box-shadow:3px 3px 0 #080614}
+body .brand-light,body .brand small{color:var(--comic-muted)}
+body .navigation button{border-radius:2px;color:var(--comic-muted);font-weight:750}
+body .navigation button.selected{background:var(--comic-accent);color:#171126;box-shadow:3px 3px 0 #080614}
+body .navigation button:hover:not(.selected){background:var(--comic-panel)}
+body .intro h1 span{color:var(--comic-accent)}
+body .intro-note{border-color:var(--comic-edge);transform:rotate(3deg)}
+body .intro-note span{color:var(--comic-accent)}
+body .catalog-card{background:var(--comic-panel);border:2px solid #80709e;border-radius:3px;box-shadow:6px 6px 0 #080614;overflow:hidden}
+body .catalog-card .game-art{background:#171126;isolation:isolate;aspect-ratio:4/3;min-height:0}
+.catalog-cover{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
+body .game-tags{z-index:2}body .tag{background:#171126e8;color:#fff;border:1px solid #ffffff80;border-radius:2px;font-weight:800}
+body .tag-light{background:#ffd43b;color:#171126;border-color:#171126}
+body .art-caption{background:#171126e8;color:#fff;padding:6px 10px;bottom:12px;max-width:calc(100% - 32px);font-style:italic}
+body .game-description{background:var(--comic-panel)}
+body .catalog-card .game-description p{color:var(--comic-muted)}
+body .catalog-werewolf {
+  --card-accent: var(--wolf-accent);
+  --comic-panel: var(--wolf-panel);
+  --comic-muted: #d2e8f5;
+}
+body .catalog-spy {
+  --card-accent: var(--spy-accent-color);
+  --comic-panel: var(--spy-panel);
+  --comic-muted: #f1dfcb;
+}
+body .catalog-card {
+  border-color: color-mix(in srgb, var(--card-accent) 60%, #0c1524);
+}
+body .catalog-card .tag-light,
+body .catalog-card .game-description .button {
+  background: var(--card-accent);
+  color: #101827;
+  border-color: #0c1524;
+}
+body .catalog-card .game-description h2,
+body .catalog-card .game-meta svg {
+  color: var(--card-accent);
+}
+body :is(h1,h2),
+body .catalog-card .game-description .button {
+  font-family: Bungee, 'Nunito Sans Variable', sans-serif;
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+body .intro h1 {
+  font-size: clamp(1.95rem, 4.4vw, 3.75rem);
+  color: #fff7df;
+  text-shadow: 0 3px #382512, 0 5px 12px #071426;
+}
+body .game-title h1 { color: var(--comic-accent); }
+body .intro p { color: #f5f2eb; text-shadow: 0 1px 5px #061526; }
+body .intro .eyebrow { color: var(--comic-accent); }
+@media (max-width: 720px) {
+  body::before { height: 520px; background-position: center, center, 78% center; }
+  body .game-title h1 { font-size: clamp(1.45rem, 6vw, 2rem); }
+}
+
+body footer,body footer a{color:var(--comic-muted)}
+body .game-meta,body .section-title>span,body .hub-breadcrumb,body .hub-breadcrumb button{color:var(--comic-muted)}
+body .game-symbol,body .mode-icon{color:var(--comic-accent);background:var(--comic-panel);border:2px solid var(--comic-edge);border-radius:3px}
+body .mode-card li{color:var(--comic-muted)}
+body .mod-steps span{color:var(--comic-muted);background:var(--comic-panel)}
+body .mod-flat .mod-steps .active{color:var(--comic-accent);border-color:var(--comic-accent)}
+body .mod-save{color:var(--comic-muted)}
+body .mod-step-title strong{font:900 1.2rem/1.4 'Nunito Sans Variable','Segoe UI',sans-serif;letter-spacing:.04em;color:var(--role-accent,var(--comic-accent))}
+body .mod-step-title small,body .role-turn-tip,body .spy-section>p,body .mode-subtitle{font-style:italic;line-height:1.65;color:var(--comic-muted)}
+body .mod-flat .role-choice{border-color:var(--comic-edge)}
+body .mod-targets .target{background:var(--comic-input);border-color:var(--comic-edge);color:#fff;font-weight:700}
+body .mod-targets .target.selected{background:rgba(var(--role-glow,255,134,111),.24);border-color:var(--role-accent,var(--comic-accent))}
+body .mod-flat .mod-step-block{background:transparent}
+body .spy-moderator{--spy-accent:#ffb02e}
+body .spy-section p,body .spy-timer p,body .spy-heading>span{color:var(--comic-muted)}
+body .spy-role-civilian{--spy-accent:#44cdff}body .spy-role-spy{--spy-accent:#ffb02e}
+body .spy-presets button,body .spy-player-grid button{background:var(--comic-input);border:2px solid var(--comic-edge);color:#fff}
+body .spy-presets button[aria-pressed=true],body .spy-player-grid button[aria-pressed=true]{background:#54360c;border-color:#ffb02e;color:#fff}
+body .spy-word-dialog{background:var(--comic-bg);border:3px solid var(--comic-accent);box-shadow:7px 7px 0 #080614}
+body .spy-open-card strong{font-family:'Nunito Sans Variable','Segoe UI',sans-serif;color:#ffb02e;font-weight:900}
+body .spy-clock,body .mod-timer{font-family:Consolas,monospace;font-weight:800;color:var(--comic-accent);font-variant-numeric:tabular-nums}
+body .spy-speaking-order li[aria-current=step]{border-left:4px solid var(--comic-accent);padding-left:12px;background:#ffffff07}
+body .spy-host-words li{display:grid;grid-template-columns:minmax(70px,1fr) minmax(0,1.5fr) minmax(80px,1fr);padding:14px 12px;gap:12px;background:var(--comic-input);border-left:3px solid var(--comic-accent);margin:8px 0}
+body .spy-host-words .spy-host-keyword{color:#ffcd68;font-size:1.1rem;font-weight:800;font-family:'Nunito Sans Variable','Segoe UI',sans-serif}
+body .spy-host-words li>span:last-child{text-align:right;font-size:.8rem}
+@media(max-width:600px){body .intro-note{display:none}body .catalog-card{box-shadow:4px 4px 0 #080614}body .spy-host-words li{grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}body .spy-host-words li>span:last-child{grid-column:1/-1;text-align:left}body .button{white-space:normal}}
+@media(prefers-reduced-motion:reduce){body .button{transition:none}}

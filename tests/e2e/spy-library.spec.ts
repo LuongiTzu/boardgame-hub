@@ -64,6 +64,15 @@ test('clue notes persist by speaker and round, and remain available during discu
   await page.getByLabel(`Gợi ý của ${first.name}`,{exact:true}).fill('Có mùi thơm');
   await expect(page.getByText('Đã lưu trên thiết bị',{exact:true})).toBeVisible();await page.reload();
   await expect(page.getByLabel(`Gợi ý của ${first.name}`,{exact:true})).toHaveValue('Có mùi thơm');
+  await expect(page.locator('.spy-host-keyword')).toHaveCount(0);
+  await page.getByRole('button',{name:'Hiện thông tin riêng của quản trò'}).click();
+  for(const player of game.players){
+    const row=page.locator('.spy-host-words li').filter({has:page.getByText(player.name,{exact:true})});
+    await expect(row.locator('.spy-host-keyword')).toHaveText(player.role==='white'?'Không có từ khóa':game.words![player.role!]);
+  }
+  await page.locator('.spy-host-words').screenshot({path:'test-results/spy-host-words-mobile.png'});
+  await page.getByRole('button',{name:'Ẩn thông tin quản trò'}).click();
+  await expect(page.locator('.spy-host-keyword')).toHaveCount(0);
   await page.getByRole('button',{name:/^Đã nói ·/}).click();await page.getByLabel(`Gợi ý của ${second.name}`,{exact:true}).fill('Hay dùng buổi sáng');
   await page.getByLabel(`Ghi chú vòng 1 của ${first.name}`,{exact:true}).fill('Mùi thơm đặc trưng');
   await page.locator('.spy-section').filter({has:page.locator('.spy-speaking-order')}).screenshot({path:'test-results/spy-clue-notes-mobile.png'});

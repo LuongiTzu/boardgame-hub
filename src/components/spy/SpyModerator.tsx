@@ -151,7 +151,7 @@ export function SpyModerator() {
       <section className="spy-section"><Button variant="secondary" aria-expanded={showSecrets} onClick={()=>setShowSecrets(value=>!value)}>{showSecrets?<EyeOff size={18}/>:<Eye size={18}/>} {showSecrets?'Ẩn thông tin quản trò':'Hiện thông tin riêng của quản trò'}</Button>
         {showSecrets&&<div className="spy-private-notes"><p className="eyebrow">CHỈ QUẢN TRÒ · KHÔNG ĐƯA MÀN HÌNH NÀY CHO NGƯỜI CHƠI</p>
           {game.words&&<p>Dân: {game.words.civilian} · Gián điệp: {game.words.spy}</p>}
-          <ul className="spy-revealed">{game.players.map(p=><li key={p.id}><strong>{p.name}</strong><span>{p.role?spyRoleLabel[p.role]:'Chưa chia vai'}{p.alive?'':' · Đã loại'}</span></li>)}</ul>
+          <ul className="spy-revealed spy-host-words">{game.players.map(p=><li key={p.id}><strong>{p.name}</strong><span className="spy-host-keyword">{!p.role?'Chưa chia vai':p.role==='white'?'Không có từ khóa':game.words?.[p.role]??'Chưa quay từ'}</span><span>{p.role?spyRoleLabel[p.role]:'Chưa chia vai'}{p.alive?'':' · Đã loại'}</span></li>)}</ul>
           <p>{game.setup.notes||'Chưa có ghi chú.'}</p><details><summary>Diễn biến</summary><ol>{game.log.map((line,index)=><li key={index}>{line}</li>)}</ol></details>
         </div>}
       </section>
