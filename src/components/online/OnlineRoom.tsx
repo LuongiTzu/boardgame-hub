@@ -8,6 +8,9 @@ import { Button } from '../ui/button';
 import { OnlineSetup } from './OnlineSetup';
 import { PrivateCard } from './PrivateCard';
 import { bell } from '../spy/SpyTimer';
+import { TargetEffect } from '../werewolf/TargetEffect';
+import { roleThemeStyle } from '../werewolf/RoleVisual';
+import { slotRole } from '../../../shared/games/werewolf-moderator';
 import './online.css';
 
 type Send = (command: Omit<OnlineCommand, 'id' | 'phaseId'>) => Promise<void>;
@@ -16,18 +19,45 @@ function ActionPicker({ task, blocked, submitted, onSubmit }: {
   submitted?: OnlineView['choice']; onSubmit: (targets: string[], kind?: string) => void;
 }) {
   const [selected, setSelected] = useState<string[]>(submitted?.targets ?? []);
-  const [kind, setKind] = useState(task.kinds?.[0]);
-  return <div className="online-action"><h3>{task.label}</h3>
+  const [kind, setKind] = useState(submitted?.kind === 'skip' ? task.kinds?.[0] : submitted?.kind ?? task.kinds?.[0]);
+  useEffect(() => {
+    setSelected(submitted?.targets ?? []);
+    setKind(submitted?.kind === 'skip' ? task.kinds?.[0] : submitted?.kind ?? task.kinds?.[0]);
+  }, [submitted?.kind, submitted?.targets.join(',')]);
+  return <div className="online-action mod-shell mod-flat" style={task.effectRole ? roleThemeStyle(task.effectRole) : undefined}><h3>{task.label}</h3>
     {task.hint && <p>{task.hint}</p>}
     {submitted && <p role="status">Đã ghi nhận {submitted.targets.map(id => task.names.find(p => p.id === id)?.name).join(', ') || (submitted.kind === 'save' ? 'Bình cứu' : 'Bỏ lượt')}.</p>}
     {task.kinds && <label>Chọn bình thuốc<select value={kind ?? ''} onChange={e => { setKind(e.target.value); setSelected([]); }}>
       {task.kinds.map(value => <option key={value} value={value}>{value === 'save' ? 'CỨU' : 'ĐỘC'}</option>)}</select></label>}
+    {kind === 'save' && task.saveTarget && <div className="target selected has-target-fx online-save-target"><span>CỨU · {task.names.find(p => p.id === task.saveTarget)?.name}</span><TargetEffect role="witch" potion="save"/></div>}
     {kind !== 'save' && <div className="mod-targets">{task.targets.map(id => <button type="button" key={id} disabled={blocked}
-      aria-pressed={selected.includes(id)} className={`target ${selected.includes(id) ? 'selected' : ''}`}
+      aria-pressed={selected.includes(id)} className={`target ${task.effectRole ? 'has-target-fx' : ''} ${selected.includes(id) ? 'selected' : ''}`}
       onClick={() => setSelected(current => current.includes(id) ? current.filter(x => x !== id) : task.count === 1 ? [id] : current.length < task.count ? [...current, id] : current)}>
-      {task.names.find(p => p.id === id)?.name}</button>)}</div>}
+      <span>{task.names.find(p => p.id === id)?.name}</span>
+      {task.effectRole && selected.includes(id) && <TargetEffect key={`${task.effectRole}:${kind}`} role={task.effectRole} potion={kind === 'save' ? 'save' : 'poison'}/>}
+      </button>)}</div>}
     <div className="spy-actions"><Button disabled={blocked || (kind !== 'save' && selected.length !== task.count)} onClick={() => onSubmit(kind === 'save' ? [] : selected, kind)}>Xác nhận lựa chọn</Button>
       <Button variant="secondary" disabled={blocked} onClick={() => onSubmit([], 'skip')}>Bỏ lượt / Phiếu trắng</Button></div>
+  </div>;
+}
+
+function HostChoiceSummary({ room }: { room: OnlineView }) {
+  const ids = room.phase === 'night' ? room.actors ?? [] : room.players.filter(p => !p.host && p.alive).map(p => p.id);
+  const voters = room.players.filter(p => ids.includes(p.id));
+  const choices = room.choices ?? {};
+  const received = voters.filter(p => choices[p.id]).length;
+  const offline = voters.filter(p => !p.online).length;
+  const blank = voters.filter(p => choices[p.id]?.kind === 'skip').length;
+  const targets = new Set(ids.flatMap(id => onlineTask({ phase: room.phase, players: room.players, wolf: room.hostWolf, spy: room.hostSpy }, id)?.targets ?? []));
+  const tally: Record<string, number> = {};
+  voters.forEach(p => choices[p.id]?.targets.forEach(id => tally[id] = (tally[id] ?? 0) + 1));
+  const ranked = room.players.filter(p => targets.has(p.id)).sort((a, b) => (tally[b.id] ?? 0) - (tally[a.id] ?? 0));
+  const maximum = Math.max(0, ...Object.values(tally));
+  const wolves = room.phase === 'night' && room.hostWolf && slotRole(room.hostWolf) === 'wolf';
+  return <div className="online-choice-summary" aria-label="Tổng hợp lựa chọn">
+    <p className="online-choice-stats"><strong>{received}/{voters.length} đã gửi</strong><span>{voters.length - received} chưa gửi</span><span>{offline} mất kết nối</span><span>{blank} bỏ lượt</span></p>
+    <ul className="online-vote-tally">{ranked.map(p => <li key={p.id} className={maximum > 0 && tally[p.id] === maximum ? 'leading' : ''}><span>{p.name}</span><strong>{tally[p.id] ?? 0} phiếu</strong></li>)}</ul>
+    {wolves && <p className="small-note">Chốt theo số phiếu đã gửi. Hòa cao nhất: chọn ngẫu nhiên trong nhóm đồng phiếu. Chưa gửi hoặc bỏ lượt không tính phiếu. Không có mục tiêu: bỏ lượt.</p>}
   </div>;
 }
 
@@ -71,6 +101,7 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
   const [showCard, setShowCard] = useState(false);
   const [copyMessage, setCopyMessage] = useState('');
   const [privateResult, setPrivateResult] = useState('');
+  const [wolfOverride, setWolfOverride] = useState<string[]>([]);
   const resultDialog = useRef<HTMLDialogElement>(null);
   const previousMessages = useRef<number | undefined>(undefined);
   const step = useRef<HTMLHeadingElement>(null);
@@ -78,7 +109,7 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
     document.body.dataset.game = session.gameId ?? 'werewolf';
     return () => { delete document.body.dataset.game; };
   }, [session.gameId]);
-  useEffect(() => { setText(''); setEliminated([]); setShowCard(false); step.current?.scrollIntoView({ block: 'start', behavior: 'instant' }); }, [room?.phaseId]);
+  useEffect(() => { setText(''); setEliminated([]); setWolfOverride([]); setShowCard(false); step.current?.scrollIntoView({ block: 'start', behavior: 'instant' }); }, [room?.phaseId]);
   useEffect(() => {
     if (!room) return;
     if (previousMessages.current !== undefined && room.messages.length > previousMessages.current)
@@ -102,10 +133,17 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
   const blocked = busy || status !== 'online' || !!room?.paused;
   const names = room?.players ?? [];
   const phase = room?.phase;
+  const wolfTurn = phase === 'night' && room?.hostWolf && slotRole(room.hostWolf) === 'wolf';
+  const wolfTargets = wolfTurn ? [...new Set((room.actors ?? []).flatMap(id => onlineTask({ phase: room.phase, wolf: room.hostWolf, players: names }, id)?.targets ?? []))] : [];
   const canSpeak = phase === 'clues' && (room?.me.host || room?.speaker === room?.me.id);
   const canGuess = phase === 'white-guess' && (room?.me.host || room?.speaker === room?.me.id);
   const tally: Record<string, number> = {};
   Object.values(room?.choices ?? {}).forEach(choice => choice.targets.forEach(id => tally[id] = (tally[id] ?? 0) + 1));
+  const roster = room && (<section className="panel online-room-roster"><h3>Trong phòng</h3>{phase === 'lobby' && <p>{names.filter(p => !p.host).length}/20 người chơi · 1 quản trò</p>}<ul className="online-roster">{names.map(p => <li key={p.id}>
+        <div className="online-roster-person"><strong>{p.name}{p.id === room.me.id ? ' (bạn)' : ''}</strong><span>{p.host ? 'Quản trò' : phase === 'lobby' ? 'Đã vào phòng' : p.alive ? 'Đang chơi' : 'Đã loại'} · {p.online ? 'Online' : 'Mất kết nối'}{room.gameId === 'spy' && p.score !== undefined && ` · ${p.score} điểm`}</span></div>
+        {phase === 'ended' && p.role && <span>{p.role}{p.word && ` · ${p.word}`}</span>}
+        {room.me.host && phase === 'lobby' && !p.host && <Button variant="ghost" size="sm" aria-label={`Xóa ${p.name}`} title={`Xóa ${p.name} khỏi phòng`} disabled={blocked} onClick={() => void send({ type: 'remove', targets: [p.id] })}>×</Button>}
+      </li>)}</ul></section>);
   return <main className="online-room">
     <dialog ref={resultDialog} className="online-private-result" onCancel={e => { e.preventDefault(); setPrivateResult(''); }}>
       <h2>Kết quả kỹ năng</h2><p>{privateResult}</p><Button onClick={() => setPrivateResult('')}>Đã xem · Đóng</Button>
@@ -123,7 +161,7 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
       {!room.me.alive && <p className="notice">Bạn đã bị loại. Tiếp tục theo dõi ván và giữ bí mật của mình.</p>}
       {room.paused && <p role="status" className="notice">{room.pauseReason === 'host-offline' ? 'Ván đang tạm dừng vì quản trò mất kết nối.' : 'Quản trò đã tạm dừng ván.'}</p>}
       {room.me.host && !['lobby','ended'].includes(room.phase) && <Button variant="secondary" disabled={busy || status !== 'online'} onClick={() => void send({ type: room.paused ? 'resume' : 'pause' })}>{room.paused ? 'Tiếp tục ván' : 'Tạm dừng ván'}</Button>}
-      {phase === 'lobby' && (room.me.host ? <OnlineSetup room={room} blocked={blocked} send={send}/> : <p>Chờ quản trò chuẩn bị và chia vai.</p>)}
+      {phase === 'lobby' && <div className="online-lobby-layout"><aside>{roster}</aside><div>{room.me.host ? <OnlineSetup room={room} blocked={blocked} send={send}/> : <p>Chờ quản trò chuẩn bị và chia vai.</p>}</div></div>}
       {room.secret && phase !== 'deal' && <Button variant="secondary" onClick={() => setShowCard(!showCard)}>{showCard ? 'Cất thẻ' : 'Thẻ của tôi'}</Button>}
       {room.secret && (phase === 'deal' || showCard) && <PrivateCard key={`${room.phaseId}:${room.secret.title}`} secret={room.secret} gameId={room.gameId}
         onSeen={phase === 'deal' && !names.find(p => p.id === room.me.id)?.seen ? () => { void send({ type: 'seen' }); } : undefined}/>}
@@ -142,17 +180,25 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
         onSubmit={(targets, kind) => void send({ type: 'action', targets, kind })}/>}
       {room.messages.length > 0 && <details className="panel"><summary>Kết quả riêng của bạn</summary>{room.messages.map((message, index) => <p key={index}>{message}</p>)}</details>}
       {room.me.host && phase === 'night' && room.hostWolf && <section className="panel"><h3>Lựa chọn ban đêm</h3>
+        <HostChoiceSummary room={room}/>
         {(room.actors ?? []).map(id => {
           const task = onlineTask({ phase: room.phase, wolf: room.hostWolf, players: names }, id);
-          return <details key={`${room.phaseId}:${id}`}><summary>{names.find(p => p.id === id)?.name} · {room.choices?.[id] ? 'Đã chọn' : 'Chưa chọn'} · {names.find(p => p.id === id)?.online ? 'Online' : 'Mất kết nối'}</summary>
+          const choice = room.choices?.[id];
+          const picked = choice ? choice.kind === 'skip' ? 'Bỏ lượt' : choice.kind === 'save' ? 'Bình cứu' : choice.targets.map(target => names.find(p => p.id === target)?.name).join(', ') : 'Chưa chọn';
+          return <details key={`${room.phaseId}:${id}`}><summary>{names.find(p => p.id === id)?.name} → {picked} · {names.find(p => p.id === id)?.online ? 'Online' : 'Mất kết nối'}</summary>
             {task && <ActionPicker task={{ ...task, names }} submitted={room.choices?.[id]} blocked={blocked || (task.label !== 'CẮN' && !!room.choices?.[id])}
               onSubmit={(targets, kind) => void send({ type: 'action', actorId: id, targets, kind })}/>}</details>;
         })}
+        {wolfTurn && <details className="online-host-override"><summary>Quản trò chọn mục tiêu khác / bỏ lượt</summary>
+          <div className="online-action mod-shell mod-flat"><div className="mod-targets">{wolfTargets.map(id => <button type="button" key={id} disabled={blocked} className={`target has-target-fx ${wolfOverride.includes(id) ? 'selected' : ''}`} aria-pressed={wolfOverride.includes(id)} onClick={() => setWolfOverride(old => old.includes(id) ? [] : [id])}><span>{names.find(p => p.id === id)?.name}</span>{wolfOverride.includes(id) && <TargetEffect role="wolf"/>}</button>)}</div></div>
+          <div className="spy-actions"><Button disabled={blocked || wolfOverride.length !== 1} onClick={() => { if (confirm('Chốt cắn người quản trò chọn thay cho kết quả phiếu?')) void send({ type: 'next', targets: wolfOverride }); }}>Chốt mục tiêu quản trò chọn</Button>
+          <Button variant="secondary" disabled={blocked} onClick={() => { if (confirm('Bỏ lượt cắn đêm này?')) void send({ type: 'next', targets: [] }); }}>Không cắn · Bỏ lượt</Button></div>
+        </details>}
       </section>}
       {room.me.host && phase === 'vote' && <section className="panel"><h3>Phiếu đã gửi</h3>
-        <p>{Object.keys(room.choices ?? {}).length}/{names.filter(p => !p.host && p.alive).length} người đã gửi.</p>
-        {names.filter(p => !p.host && p.alive).map(p => <details key={p.id}><summary>{p.name} · Nhận {tally[p.id] ?? 0} phiếu · {room.choices?.[p.id] ? 'Đã gửi' : 'Chưa gửi'}</summary>
-          <ActionPicker task={{ label: `Nhập thay ${p.name}`, count: room.quota, targets: names.filter(n => !n.host && n.alive).map(n => n.id), names }} blocked={blocked} submitted={room.choices?.[p.id]}
+        <HostChoiceSummary room={room}/>
+        {names.filter(p => !p.host && p.alive).map(p => <details key={p.id}><summary>{p.name} · Nhận {tally[p.id] ?? 0} phiếu · {room.choices?.[p.id] ? 'Đã gửi' : 'Chưa gửi'} · {p.online ? 'Online' : 'Mất kết nối'}</summary>
+          <ActionPicker task={{ ...onlineTask({ phase: room.phase, players: names, wolf: room.hostWolf, spy: room.hostSpy }, p.id)!, label: `Nhập thay ${p.name}`, names }} blocked={blocked} submitted={room.choices?.[p.id]}
             onSubmit={(targets, kind) => void send({ type: 'action', actorId: p.id, targets, kind })}/></details>)}
         {room.gameId === 'spy' && <><h3>Chọn {room.quota} người để loại</h3><div className="mod-targets">{names.filter(p => !p.host && p.alive).map(p => <button className={`target ${eliminated.includes(p.id) ? 'selected' : ''}`} aria-pressed={eliminated.includes(p.id)} key={p.id}
           onClick={() => setEliminated(old => old.includes(p.id) ? old.filter(id => id !== p.id) : old.length < room.quota ? [...old, p.id] : old)}>{p.name} · {tally[p.id] ?? 0} phiếu</button>)}</div>
@@ -160,16 +206,13 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
           <Button variant="secondary" disabled={blocked} onClick={() => { if (confirm('Không loại ai và chuyển sang vòng gợi ý tiếp?')) void send({ type: 'next', targets: [] }); }}>Hòa phiếu · Không loại ai</Button></>}
       </section>}
       {room.me.host && !['lobby','deal','ended','white-guess'].includes(room.phase) && !(phase === 'vote' && room.gameId === 'spy') && <Button className="full-width" disabled={blocked}
-        onClick={() => { if (['night','vote'].includes(room.phase) && !confirm('Chốt lượt? Những người chưa gửi lựa chọn sẽ bỏ lượt.')) return; void send({ type: 'next' }); }}>
-        {phase === 'clues' ? 'Đã nói · Người tiếp theo' : 'Chốt lượt & tiếp tục'}</Button>}
+        onClick={() => { if (['night','vote'].includes(room.phase) && !confirm(wolfTurn ? 'Chốt theo phiếu đã gửi? Hòa cao nhất sẽ chọn ngẫu nhiên. Người chưa gửi không tính phiếu.' : 'Chốt lượt? Những người chưa gửi lựa chọn sẽ bỏ lượt.')) return; void send({ type: 'next' }); }}>
+        {phase === 'clues' ? 'Đã nói · Người tiếp theo' : wolfTurn ? 'Chốt theo số đông & tiếp tục' : 'Chốt lượt & tiếp tục'}</Button>}
       {!['lobby','deal','ended'].includes(room.phase) && <RoomClock room={room} send={send} blocked={blocked}/>}
       {phase === 'ended' && <section className="panel"><h2>{room.winner} chiến thắng</h2><p>{room.recap}</p>
         {room.me.host && <Button disabled={blocked} onClick={() => void send({ type: 'reset' })}>Ván mới · Giữ bảng điểm</Button>}</section>}
-      <section className="panel"><h3>Trong phòng</h3><ul className="online-roster">{names.map(p => <li key={p.id}>
-        <strong>{p.name}{p.id === room.me.id ? ' (bạn)' : ''}</strong><span>{p.host ? 'Quản trò' : p.alive ? 'Đang chơi' : 'Đã loại'} · {p.online ? 'Online' : 'Mất kết nối'}{p.score !== undefined && ` · ${p.score} điểm`}</span>
-        {phase === 'ended' && p.role && <span>{p.role}{p.word && ` · ${p.word}`}</span>}
-        {room.me.host && phase === 'lobby' && !p.host && <Button variant="ghost" size="sm" disabled={blocked} onClick={() => void send({ type: 'remove', targets: [p.id] })}>Xóa {p.name}</Button>}
-      </li>)}</ul></section>
+      {phase !== 'lobby' && roster}
+
       {phase === 'reveal' && <section className="panel"><h3>Người bị loại</h3>{names.filter(p => !p.host && !p.alive).map(p => <p key={p.id}>{p.name} · {p.role ?? 'Giấu vai'}</p>)}</section>}
       {room.clueNotes && <details className="panel"><summary>Gợi ý các vòng</summary>{Object.entries(room.clueNotes).map(([round, notes]) => <div key={round}><h3>Vòng {round}</h3>{Object.entries(notes).map(([id, note]) => <p key={id}>{names.find(p => p.id === id)?.name} · {note}</p>)}</div>)}</details>}
       {room.me.host && phase !== 'lobby' && <section className="panel"><Button variant="secondary" onClick={() => setShowPrivate(!showPrivate)}>{showPrivate ? 'Ẩn thông tin quản trò' : 'Hiện thông tin riêng của quản trò'}</Button>

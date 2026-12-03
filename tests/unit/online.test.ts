@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import * as spyEngine from '../../shared/games/spy-moderator';
 import { applyOnlineCommand, newOnlineGame, onlineTask, onlineView, pauseOnline, type OnlineCommand, type OnlineGame } from '../../shared/online';
 import { allRoles, suggestRoles, type MRole } from '../../shared/games/werewolf-moderator';
 import { defaultSpySetup, suggestSpyCounts } from '../../shared/games/spy-setup';
@@ -59,6 +60,66 @@ describe('multiplayer house rules and private projections', () => {
     expect(onlineView(game, actor, new Set()).messages[0]).toContain('là Sói');
     expect(() => command(game, actor, { type: 'action', targets: [target] })).toThrow('đã được chốt');
     expect(onlineView(game, target, new Set()).messages).toEqual([]);
+  });
+  it('closes the wolf turn using submitted votes even when other wolves have not replied', () => {
+    const counts = { ...Object.fromEntries(allRoles.map(role => [role, 0])), wolf: 3, seer: 1, villager: 4 } as Record<MRole, number>;
+    let game = startWolf(8, counts);
+    const actors = game.wolf!.players.filter(p => p.role === 'wolf');
+    const target = onlineTask(game, actors[0].id)!.targets[0];
+    game = command(game, actors[0].id, { type: 'action', targets: [target] });
+    const host = onlineView(game, 'host', new Set(['host', actors[0].id]));
+    expect(host.actors).toHaveLength(3);
+    expect(host.players.filter(p => actors.some(a => a.id === p.id) && !p.online)).toHaveLength(2);
+    expect(onlineView(game, actors[0].id, new Set()).task?.effectRole).toBe('wolf');
+    game = command(game, 'host', { type: 'next' });
+    expect(game.wolf!.wolfTarget).toBe(target);
+  });
+  it('randomly resolves only tied leaders once and excludes lower voted or unselected targets', () => {
+    const counts = { ...Object.fromEntries(allRoles.map(role => [role, 0])), wolf: 3, seer: 1, villager: 4 } as Record<MRole, number>;
+    let base = startWolf(8, counts);
+    const actors = base.wolf!.players.filter(p => p.role === 'wolf');
+    const targets = onlineTask(base, actors[0].id)!.targets;
+    base = command(base, actors[0].id, { type: 'action', targets: [targets[0]] });
+    base = command(base, actors[1].id, { type: 'action', targets: [targets[1]] });
+    const draw = vi.spyOn(spyEngine, 'randomSpyIndex').mockReturnValue(1);
+    try {
+      const cmd: OnlineCommand = { id: crypto.randomUUID(), phaseId: base.phaseId, type: 'next' };
+      const resolved = applyOnlineCommand(base, 'host', cmd);
+      expect(draw).toHaveBeenCalledWith(2);
+      expect(resolved.wolf!.wolfTarget).toBe(targets[1]);
+      expect(applyOnlineCommand(resolved, 'host', cmd)).toBe(resolved);
+      expect(draw).toHaveBeenCalledTimes(1);
+      draw.mockClear();
+      const majority = command(base, actors[2].id, { type: 'action', targets: [targets[0]] });
+      draw.mockReturnValue(0);
+      expect(command(majority, 'host', { type: 'next' }).wolf!.wolfTarget).toBe(targets[0]);
+    } finally { draw.mockRestore(); }
+  });
+  it('allows a host wolf override or explicit skip but rejects allies, invalid targets and player overrides', () => {
+    let game = startWolf(4);
+    const actor = game.wolf!.players.find(p => p.role === 'wolf')!;
+    const targets = onlineTask(game, actor.id)!.targets;
+    game = command(game, actor.id, { type: 'action', targets: [targets[0]] });
+    expect(command(game, 'host', { type: 'next', targets: [targets[1]] }).wolf!.wolfTarget).toBe(targets[1]);
+    expect(command(game, 'host', { type: 'next', targets: [] }).wolf!.wolfTarget).toBeUndefined();
+    expect(() => command(game, 'host', { type: 'next', targets: [actor.id] })).toThrow('không thể');
+    expect(() => command(game, 'host', { type: 'next', targets: ['missing'] })).toThrow('không thể');
+    expect(() => command(game, actor.id, { type: 'next', targets: [targets[1]] })).toThrow('quản trò');
+    const empty = startWolf(4);
+    expect(command(empty, 'host', { type: 'next' }).wolf!.wolfTarget).toBeUndefined();
+  });
+  it('keeps the daytime tie and majority blank vote rules unchanged', () => {
+    let game = startWolf(7);
+    while (game.phase === 'night') game = command(game, 'host', { type: 'next' });
+    game = command(game, 'host', { type: 'next' });
+    expect(game.phase).toBe('vote');
+    const players = game.players.filter(p => !p.host);
+    let tied = command(game, players[0].id, { type: 'action', targets: [players[2].id] });
+    tied = command(tied, players[1].id, { type: 'action', targets: [players[3].id] });
+    expect(command(tied, 'host', { type: 'next' }).wolf!.players.every(p => p.alive)).toBe(true);
+    let blank = command(game, players[0].id, { type: 'action', targets: [players[2].id] });
+    for (const p of players.slice(1, 3)) blank = command(blank, p.id, { type: 'action', targets: [], kind: 'skip' });
+    expect(command(blank, 'host', { type: 'next' }).wolf!.players.every(p => p.alive)).toBe(true);
   });
   it('prevents hunter self-targeting and supports host entry on behalf of disconnected players', () => {
     const counts = suggestRoles(7); counts.hunter = 1; counts.villager--;

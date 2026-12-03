@@ -87,8 +87,11 @@ for (const gameId of ['werewolf', 'spy'] as const) {
         state = await snapshot(host, owner);
         const wolf = seats.find(p => state.players.find(q => q.id === p.seat.playerId)?.role === 'Sói thường')!;
         await wolf.page.locator('.online-action').getByRole('button', { name: victim.seat.name, exact: true }).click();
+        await expect(wolf.page.locator('.online-action .target.selected [data-effect="wolf"]')).toHaveCount(1);
+        await expect(wolf.page.locator('.online-action .target:not(.selected) .target-fx')).toHaveCount(0);
         await wolf.page.getByRole('button', { name: 'Xác nhận lựa chọn', exact: true }).click();
         await expect(wolf.page.getByText(/Đã ghi nhận/)).toBeVisible();
+        await expect(host.getByLabel('Tổng hợp lựa chọn').locator('li').filter({ hasText: victim.seat.name })).toContainText('1 phiếu');
         await wolf.page.reload(); await expect(wolf.page.getByText('Đã kết nối', { exact: true })).toBeVisible();
         expect((await snapshot(wolf.page, wolf.seat)).choice?.targets).toEqual([victim.seat.playerId]);
         state = await act(host, owner, { type: 'next' });

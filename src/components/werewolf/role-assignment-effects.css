@@ -1,9 +1,9 @@
 .mod-flat .target.has-assignment-fx{position:relative;isolation:isolate;overflow:hidden;padding-right:56px}
 .mod-flat .target.has-assignment-fx.selected{animation:none}
 .mod-flat .target.has-assignment-fx.selected:after{display:none}
-.mod-flat .target.has-assignment-fx>span:not(.role-assignment-fx){position:relative;z-index:2}
+.mod-flat .target.has-assignment-fx>span:not(.role-assignment-fx){position:relative;z-index:2;max-width:calc(50% - 42px);overflow-wrap:anywhere}
 .role-assignment-fx{position:absolute!important;inset:0;z-index:1;overflow:hidden;contain:paint;pointer-events:none;color:var(--role-accent)}
-.identity-portrait{position:absolute;right:0;top:0;width:74px;height:100%;object-fit:cover;opacity:.4;transform-origin:right center;animation:identity-reveal .6s ease-out both}
+.identity-portrait{position:absolute;left:calc(50% - 27px);top:0;width:54px;height:100%;object-fit:contain;object-position:center;opacity:.85;z-index:2;transform-origin:center;animation:identity-reveal .6s ease-out both}
 .role-assignment-fx .texture-effect{left:45%;opacity:.75}
 .identity-symbol{position:absolute;right:12px;top:50%;margin-top:-15px;width:30px;height:30px;filter:drop-shadow(0 1px 3px #000)}
 .mod-shell.mod-flat .identity-symbol .role-mark{width:30px;height:30px;background:transparent;border:0;color:var(--role-accent)}
@@ -15,7 +15,7 @@
 .identity-pulse .identity-symbol{animation:identity-pulse .85s ease-out both}
 .identity-swing .identity-symbol{animation:identity-swing .7s ease-out both}
 .identity-seer .identity-symbol{animation:identity-eye .7s ease-out both}
-@keyframes identity-reveal{from{opacity:0;transform:perspective(250px) rotateY(-75deg)}to{opacity:.4;transform:perspective(250px) rotateY(0)}}
+@keyframes identity-reveal{from{opacity:0;transform:perspective(250px) rotateY(-75deg)}to{opacity:.85;transform:perspective(250px) rotateY(0)}}
 @keyframes identity-underline{from{transform:scaleX(0)}to{transform:scaleX(1)}}
 @keyframes identity-stamp{0%{opacity:0;transform:scale(1.8)}65%{opacity:1;transform:scale(.9)}100%{transform:scale(1)}}
 @keyframes identity-rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}

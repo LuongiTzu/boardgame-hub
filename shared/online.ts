@@ -24,9 +24,9 @@ export type OnlineView = {
   protocol: 2; gameId: GameId; code: string; phase: string; phaseId: string; version: number;
   paused: boolean; pauseReason?: string; remainingMs: number; deadline: number | null; serverTime: number;
   players: (OnlinePlayer & { online: boolean; role?: string; word?: string; seen: boolean })[];
-  me: OnlinePlayer; secret?: { title: string; detail: string; image: string };
+  me: OnlinePlayer; secret?: { title: string; detail: string; image: string; role?: wolf.MRole };
   phaseLabel: string; round: number; winner?: string; recap?: string;
-  task?: { label: string; count: number; targets: string[]; kinds?: string[]; hint?: string };
+  task?: { label: string; count: number; targets: string[]; kinds?: string[]; hint?: string; effectRole?: wolf.MRole; saveTarget?: string };
   choice?: Choice; choices?: Record<string, Choice>; actors?: string[]; messages: string[];
   hostWolf?: wolf.ModeratorGame; hostSpy?: spy.SpyGame;
   speaker?: string; clueNotes?: spy.SpyGame['clueNotes']; quota: number; log: string[]; announcements: string[];
@@ -123,7 +123,8 @@ export function onlineTask(game: Pick<OnlineGame, 'players' | 'phase' | 'wolf' |
   const labels: Partial<Record<wolf.MRole, string>> = { wolf: 'CẮN', guard: 'BẢO VỆ', hunter: 'KÉO THEO', witch: 'CỨU / ĐỘC',
     seer: 'SOI', detective: 'SO SÁNH', cupid: 'GHÉP ĐÔI', bounty: 'ĐÁNH DẤU', arsonist: 'TẨM DẦU',
     shaman: 'PHONG ẤN', nightmare: 'KHÓA KỸ NĂNG', elderWolf: 'YỂM BÙA', graveWolf: 'XEM VAI', medium: 'GỌI HỒN' };
-  return { label: labels[role] ?? wolf.roleLabel[role], targets,
+  return { label: labels[role] ?? wolf.roleLabel[role], targets, effectRole: role,
+    saveTarget: role === 'witch' ? state.wolfTarget : undefined,
     hint: role === 'witch' ? state.wolfTarget ? `Sói chọn cắn ${state.players.find(p => p.id === state.wolfTarget)?.name}.` : 'Đêm này chưa có mục tiêu bị Sói cắn.' : undefined,
     count: role === 'cupid' || role === 'detective' ? 2 : role === 'bounty' ? state.players.length <= 8 ? 2 : state.players.length <= 14 ? 3 : 4 : 1,
     kinds: role === 'witch' ? [...(!state.used.save && state.wolfTarget ? ['save'] : []), ...(!state.used.poison ? ['poison'] : [])] : undefined };
@@ -227,8 +228,22 @@ export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: 
         if (game.phase === 'night') {
           if (wolf.slotRole(game.wolf) === 'wolf') {
             const ranked = Object.entries(tally(game).votes).sort((a, b) => b[1] - a[1]);
-            if (ranked.length && ranked[0][1] > (ranked[1]?.[1] ?? 0) && ranked[0][1] > tally(game).blank)
-              game.wolf = wolf.nightAction(game.wolf, { targets: [ranked[0][0]] });
+            const leaders = ranked.filter(([, count]) => count === ranked[0]?.[1]);
+            let target: string | undefined;
+            if (cmd.targets !== undefined) {
+              requireThat(Array.isArray(cmd.targets) && cmd.targets.length <= 1, 'Chọn một mục tiêu hoặc bỏ lượt.');
+              const eligible = nightActors(game).flatMap(id => onlineTask(game, id)?.targets ?? []);
+              requireThat(cmd.targets.every(id => eligible.includes(id)), 'Mục tiêu không thể được chọn.');
+              target = cmd.targets[0];
+            } else if (leaders.length) {
+              // Only submitted targets count. Missing/offline seats do not invent votes.
+              target = leaders[spy.randomSpyIndex(leaders.length)][0];
+            }
+            if (target) {
+              game.wolf = wolf.nightAction(game.wolf, { targets: [target] });
+              const name = game.players.find(p => p.id === target)!.name;
+              game.wolf.log.push(`Sói chốt cắn ${name} · ${cmd.targets !== undefined ? 'quản trò chọn' : leaders.length > 1 ? `ngẫu nhiên trong ${leaders.length} người đồng phiếu cao nhất` : `${ranked[0][1]} phiếu cao nhất`}.`);
+            } else game.wolf.log.push('Sói bỏ lượt · Không có mục tiêu được chốt.');
           }
           game.wolf = wolf.nextSlot(game.wolf);
         } else if (game.phase === 'day') game.wolf = wolf.beginVote(game.wolf);
@@ -300,7 +315,7 @@ export function onlineView(game: OnlineGame, id: string, online: Set<string>): O
   if (player?.role) {
     const allies = state!.players.filter(p => p.id !== id && wolf.faction(state!, p) === 'wolf');
     const lover = state!.lovers?.includes(id) ? state!.players.find(p => p.id === state!.lovers!.find(other => other !== id)) : undefined;
-    secret = { title: wolf.roleLabel[player.role], image: `/art/roles/${player.role}.webp`,
+    secret = { title: wolf.roleLabel[player.role], image: `/art/roles/${player.role}.webp`, role: player.role,
       detail: [wolf.faction(state!, player) === 'wolf' ? `Phe Sói. Đồng đội: ${allies.map(p => p.name).join(', ') || 'chưa có'}.` : '',
         player.role === 'halfWolf' ? (player.converted ? 'Bạn đã trở thành Sói.' : 'Bạn chưa hóa Sói.') : '',
         state!.blocked === id && game.phase === 'night' ? 'Kỹ năng của bạn bị khóa trong đêm này.' : '',

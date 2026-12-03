@@ -13,6 +13,8 @@ PWA tiếng Việt hỗ trợ nhiều board game trên điện thoại. Luồng 
 
 **Chế độ nhiều người chơi:** quản trò là người điều hành riêng. Tạo phòng rồi gửi link hoặc QR cho 4–20 người. Mọi người mở thẻ bằng chạm/kéo, gửi kỹ năng hoặc phiếu trên máy của mình. Quản trò theo dõi, nhập thay khi mất mạng và chốt từng lượt. Đồng hồ báo hết giờ, chờ quản trò quyết định chuyển bước. Sau ván, quản trò mở ván mới để nhận thêm người; người mới được điểm bằng mức thấp nhất nhóm.
 
+Trong lượt Sói cắn, bảng quản trò hiển thị phiếu từng mục tiêu, người chưa gửi và người mất kết nối. Chốt theo số đông chỉ tính các mục tiêu đã gửi; hòa cao nhất chọn ngẫu nhiên trên máy chủ trong nhóm đồng phiếu. Không có mục tiêu thì bỏ lượt. Quản trò có thể chọn mục tiêu khác hoặc bỏ cắn. Luật hòa phiếu ban ngày và Kẻ gián điệp giữ nguyên. Hiệu ứng chọn mục tiêu chỉ nằm trong ô được chọn trên màn hình người thao tác, không báo cho nạn nhân hay làm lộ vai.
+
 Danh mục nằm ở `shared/catalog.ts`. `shared/online.ts` dùng lại luật trong `shared/games/werewolf-moderator.ts` và `shared/games/spy-moderator.ts`, đồng thời kiểm tra quyền, lượt, gửi trùng và lọc dữ liệu riêng theo người nhận. `shared/room-engine.ts` vẫn xử lý phòng cũ bằng `shared/games/werewolf.ts`. Link phòng cũ và dữ liệu IndexedDB được giữ tương thích. Component `FlipCard` được chuyển sang TypeScript từ mã người dùng cung cấp, hỗ trợ bàn phím, kéo ngang, giảm chuyển động và tự úp thẻ khi rời tab.
 
 ## Kẻ gián điệp: kho từ, Gemini và ghi gợi ý
