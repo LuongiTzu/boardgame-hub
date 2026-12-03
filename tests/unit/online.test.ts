@@ -175,4 +175,23 @@ describe('multiplayer house rules and private projections', () => {
     for (let i = 0; i < 4; i++) game = command(game, 'host', { type: 'next' });
     expect(game.spy!.clueRound).toBe(2); expect(game.phase).toBe('clues');
   });
+  it('lets the host record clues out of order while player submissions remain limited to their own turn', () => {
+    let game = command(room('spy', 4), 'host', { type: 'start' });
+    for (const p of game.players.filter(p => !p.host)) game = command(game, p.id, { type: 'seen' });
+    game = command(game, 'host', { type: 'next' });
+    const [first, second, , last] = game.spy!.order;
+    const phaseId = game.phaseId;
+    game = command(game, 'host', { type: 'clue', actorId: last, text: 'Gợi ý nhập trước' });
+    game = command(game, 'host', { type: 'clue', actorId: second, text: 'Gợi ý thứ hai' });
+    expect(game.spy!.clueNotes?.[1]?.[last]).toBe('Gợi ý nhập trước');
+    expect(game.spy!.spoken).toEqual([]); expect(game.phaseId).toBe(phaseId);
+    expect(onlineView(game, 'host', new Set()).speaker).toBe(first);
+    expect(() => command(game, last, { type: 'clue', text: 'Not my turn' })).toThrow('Chưa đến lượt');
+    game = command(game, first, { type: 'clue', actorId: last, text: 'My own clue' });
+    expect(game.spy!.clueNotes?.[1]?.[first]).toBe('My own clue');
+    expect(game.spy!.clueNotes?.[1]?.[last]).toBe('Gợi ý nhập trước');
+    expect(() => command(game, 'host', { type: 'clue', actorId: 'host', text: 'Invalid' })).toThrow('không tham gia');
+    game = command(game, 'host', { type: 'clue', actorId: last, text: '' });
+    expect(game.spy!.clueNotes?.[1]?.[last]).toBe('');
+  });
 });

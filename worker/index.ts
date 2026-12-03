@@ -3,9 +3,9 @@ import { newGame } from '../shared/game';
 import { newOnlineGame } from '../shared/online';
 import { roomCommand as applyCommand, roomPause as pauseGame, roomView as viewFor, isOnline, type RoomGame } from '../shared/room-engine';
 import { onlineSelection } from '../shared/catalog';
-import { generateSpyWords, SpyAIError } from './spy-words';
+import { generateProjectSpyWords, SpyAIError, type GeminiEnv } from './spy-words';
 
-interface Env {
+interface Env extends GeminiEnv {
   ROOMS: DurableObjectNamespace<GameRoom>;
   ENTRY_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
   AI_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -57,12 +57,10 @@ export default {
     try {
       if(url.pathname==='/api/spy/words'){
         if(request.method!=='POST')return json({error:'Chỉ hỗ trợ POST.'},405);
-        const key=request.headers.get('X-Gemini-Key')?.trim()??'';
-        if(!key)return json({error:'Nhập Gemini API key trong mục Gemini của kho từ.'},400);
         const {success}=await env.AI_LIMITER.limit({key:request.headers.get('CF-Connecting-IP')??'local'});
         if(!success)return json({error:'Đã tạo nhiều bộ từ liên tiếp. Hãy chờ một phút.'},429);
         const input=await body(request);
-        try{return json({pairs:await generateSpyWords(input,key)});}catch(error){return json({error:error instanceof SpyAIError?error.message:'Không tạo được bộ từ.'},error instanceof SpyAIError?error.status:502);}
+        try{return json({pairs:await generateProjectSpyWords(input,env)});}catch(error){return json({error:error instanceof SpyAIError?error.message:'Không tạo được bộ từ.'},error instanceof SpyAIError?error.status:502);}
       }
       if (request.method === 'POST' && (url.pathname === '/api/rooms' || /\/(join|recover|ticket)$/.test(url.pathname))) {
         const { success } = await env.ENTRY_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'local' });

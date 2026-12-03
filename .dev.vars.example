@@ -1,0 +1,4 @@
+# Local Worker secrets. Copy this file to .dev.vars and fill in your key.
+# Never use a VITE_ prefix for secrets.
+GEMINI_API_KEY=""
+GEMINI_MODEL="gemini-3.5-flash-lite"

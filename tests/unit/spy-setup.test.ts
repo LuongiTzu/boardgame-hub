@@ -25,5 +25,7 @@ describe('Undercover moderator setup',()=>{
     expect(validateSpySetup({...setup,wordMode:'custom',spyWord:setup.civilianWord},roster)).toContain('Nhập hai từ khóa khác nhau.');
     expect(validateSpySetup(setup,roster.slice(1))).toContain('Chọn đúng 7 người tham gia ván.');
     expect(validateSpySetup({...setup,counts:{civilian:3,spy:3,white:1}},roster).length).toBeGreaterThan(0);
+    expect(validateSpySetup({...setup,wordPreview:{civilian:'X',spy:'x'}},roster).join(' ')).toContain('Cặp từ xem trước');
+    expect(validateSpySetup({...setup,wordPreview:{civilian:'A'.repeat(81),spy:'B'}},roster).join(' ')).toContain('Cặp từ xem trước');
   });
 });

@@ -42,6 +42,10 @@ for (const gameId of ['werewolf', 'spy'] as const) {
       await expect(host.getByText('Đã kết nối', { exact: true })).toBeVisible();
       const owner = await session(host);
       expect(owner.protocol).toBe(2); expect(owner.gameId).toBe(gameId);
+      if (gameId === 'spy') {
+        await expect(host.getByRole('button', { name: 'Quay cặp từ', exact: true })).toBeVisible();
+        await expect(host.getByRole('button', { name: 'Chia vai & bắt đầu' })).toBeDisabled();
+      }
       const seats: { page: Page; seat: Session }[] = [];
       for (const name of ['An', 'Bình', 'Chi', 'Dũng']) {
         const page = await makePage(); await page.goto(`/?game=${gameId}&mode=multiplayer&room=${owner.code}`);
@@ -49,8 +53,18 @@ for (const gameId of ['werewolf', 'spy'] as const) {
         await expect(page.getByText('Đã kết nối', { exact: true })).toBeVisible();
         seats.push({ page, seat: await session(page) });
       }
+      let approvedWords: string[] = [];
+      if (gameId === 'spy') {
+        await expect(host.getByRole('button', { name: 'Chia vai & bắt đầu' })).toBeDisabled();
+        await host.getByRole('button', { name: 'Quay cặp từ', exact: true }).click();
+        const firstPair = await host.locator('.spy-word-preview strong').allTextContents();
+        await host.getByRole('button', { name: 'Quay lại cặp khác', exact: true }).click();
+        approvedWords = await host.locator('.spy-word-preview strong').allTextContents();
+        expect([...approvedWords].sort()).not.toEqual([...firstPair].sort());
+      }
       await host.getByRole('button', { name: 'Chia vai & bắt đầu' }).click();
       await expect(host.locator('.online-phase')).toContainText('Nhận thẻ');
+      if (gameId === 'spy') expect((await snapshot(host, owner)).hostSpy?.words).toEqual({ civilian: approvedWords[0], spy: approvedWords[1] });
       for (const { page } of seats) {
         const card = page.getByRole('button', { name: 'Mở thẻ bí mật' });
         await expect(card).toHaveAttribute('aria-pressed', 'false');
@@ -104,6 +118,17 @@ for (const gameId of ['werewolf', 'spy'] as const) {
         for (const p of seats.filter(p => p.seat.playerId !== victim.seat.playerId)) await act(p.page, p.seat, { type: 'action', targets: [wolf.seat.playerId] });
         state = await act(host, owner, { type: 'next' }); expect(state.phase).toBe('ended');
       } else {
+        state = await snapshot(host, owner);
+        const last = state.hostSpy!.order.at(-1)!;
+        const name = state.players.find(p => p.id === last)!.name;
+        await host.getByLabel(`Gợi ý của ${name}`, { exact: true }).fill('Nhập trước cho người cuối');
+        await host.getByRole('button', { name: `Lưu gợi ý của ${name}`, exact: true }).click();
+        await expect(host.getByRole('button', { name: `Lưu gợi ý của ${name}`, exact: true })).toBeDisabled();
+        await host.reload();
+        await expect(host.getByText('Đã kết nối', { exact: true })).toBeVisible();
+        if ((await snapshot(host, owner)).paused) await host.getByRole('button', { name: 'Tiếp tục ván', exact: true }).click();
+        await expect(host.getByLabel(`Gợi ý của ${name}`, { exact: true })).toHaveValue('Nhập trước cho người cuối');
+        expect((await snapshot(host, owner)).hostSpy!.spoken).toEqual([]);
         for (let index = 0; index < 8; index++) {
           state = await snapshot(host, owner);
           const speaker = seats.find(p => p.seat.playerId === state.speaker)!;

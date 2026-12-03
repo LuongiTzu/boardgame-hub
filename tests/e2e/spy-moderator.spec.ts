@@ -33,6 +33,10 @@ test('existing host names and notes migrate into the playable setup, with animat
   await expect(page.locator('.spy-draw-animation')).toHaveCount(0);
   await page.getByRole('button',{name:'Quay cặp từ',exact:true}).click();
   await expect(page.locator('.spy-draw-animation')).toHaveCount(0);
+  const words = await page.locator('.spy-word-preview strong').allTextContents();
+  await page.getByRole('button',{name:'Quay lại cặp khác',exact:true}).click();
+  await expect(page.locator('.spy-draw-animation')).toHaveCount(0);
+  expect((await page.locator('.spy-word-preview strong').allTextContents()).sort()).not.toEqual(words.sort());
   await page.getByRole('button',{name:'Quay người nói đầu',exact:true}).click();
   await expect(page.locator('.spy-draw-animation')).toHaveCount(0);
   await page.locator('.spy-player-grid button').first().click();
@@ -48,7 +52,7 @@ test('four-player moderator game opens private cards, requires two clue rounds a
   for(const name of ['An','Bình','Chi','Dung']){await page.getByRole('textbox',{name:'Tên người chơi',exact:true}).fill(name);await page.getByRole('button',{name:'Thêm vào danh sách'}).click();}
   await page.getByLabel('Tích lũy điểm qua các ván').check();
   await page.getByLabel('Cách chọn từ').selectOption('custom');
-  await page.getByRole('button',{name:'Hiện từ khóa cho quản trò'}).click();
+  await page.getByRole('button',{name:'Tự nhập cặp từ'}).click();
   await page.getByLabel('Từ của Dân thường',{exact:true}).fill('Phở');await page.getByLabel('Từ của Gián điệp',{exact:true}).fill('Bún bò');
   await page.getByRole('button',{name:'Chia vai & bắt đầu'}).click();
   await page.getByRole('button',{name:'Quay chia vai',exact:true}).click();

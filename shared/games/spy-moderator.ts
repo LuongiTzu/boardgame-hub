@@ -41,14 +41,30 @@ export function drawSpyRoles(game:SpyGame,random:RandomIndex=randomSpyIndex):Spy
   const roles=shuffle((['civilian','spy','white'] as const).flatMap(role=>Array<SpyRole>(n.setup.counts[role]).fill(role)),random);
   n.players.forEach((p,index)=>p.role=roles[index]);n.phase='draw-words';return n;
 }
+export function rollSpyWordPreview(setup:SpySetup,random:RandomIndex=randomSpyIndex):{civilian:string;spy:string} {
+  const pool=spySetupWordPool(setup);
+  if(!pool.length)throw Error('Không có cặp từ trong bộ lọc đã chọn.');
+  const signature=(a:string,b:string)=>[a.trim().toLocaleLowerCase('vi'),b.trim().toLocaleLowerCase('vi')].sort().join('\u0000');
+  const previous=setup.wordPreview && signature(setup.wordPreview.civilian,setup.wordPreview.spy);
+  const alternatives=pool.filter(pair=>signature(...pair)!==previous);
+  const candidates=alternatives.length?alternatives:pool;
+  const pair=candidates[random(candidates.length)];
+  // Random orientation stops either word in a built-in pair always identifying the civilian faction.
+  const swap=random(2)===1;
+  return {civilian:pair[swap?1:0],spy:pair[swap?0:1]};
+}
 export function drawSpyWords(game:SpyGame,random:RandomIndex=randomSpyIndex):SpyGame {
   requirePhase(game,'draw-words');const n=structuredClone(game);
-  const pool=spySetupWordPool(n.setup);
-  if(n.setup.wordMode==='random'&&!pool.length)throw Error('Không có cặp từ trong bộ lọc đã chọn.');
-  const pair=n.setup.wordMode==='custom'?[n.setup.civilianWord.trim(),n.setup.spyWord.trim()]:pool[random(pool.length)];
-  // Random orientation stops either word in a built-in pair always identifying the civilian faction.
-  const swap=n.setup.wordMode==='random'&&random(2)===1;
-  n.words={civilian:pair[swap?1:0],spy:pair[swap?0:1]};n.phase='draw-first';return n;
+  n.words=n.setup.wordMode==='custom'?{civilian:n.setup.civilianWord.trim(),spy:n.setup.spyWord.trim()}
+    :n.setup.wordPreview?{...n.setup.wordPreview}:rollSpyWordPreview(n.setup,random);
+  n.phase='draw-first';return n;
+}
+export function rerollSpyWords(game:SpyGame,random:RandomIndex=randomSpyIndex):SpyGame {
+  requirePhase(game,'draw-first');
+  if(game.players.some(p=>p.viewed))throw Error('Đã có người xem thẻ, không thể đổi từ.');
+  const n=structuredClone(game);
+  n.words=rollSpyWordPreview({...n.setup,wordPreview:n.words},random);
+  n.setup={...n.setup,wordMode:'random',wordPreview:n.words};return n;
 }
 function chooseOrder(game:SpyGame,random:RandomIndex){
   const alive=game.players.filter(p=>p.alive);

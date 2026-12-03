@@ -2,6 +2,13 @@ import { wordTopics, wordLevels, validWordPair, mergeSpyWords, type SpyWordPair,
 
 export class SpyAIError extends Error {constructor(message:string,public status=400){super(message);}}
 export const defaultGeminiModel='gemini-3.5-flash-lite';
+export type GeminiEnv = { GEMINI_API_KEY?: string; GEMINI_MODEL?: string };
+export async function generateProjectSpyWords(input:Record<string,unknown>,env:GeminiEnv,fetcher:typeof fetch=fetch):Promise<SpyWordPair[]> {
+  const key=env.GEMINI_API_KEY?.trim();
+  if(!key)throw new SpyAIError('Tính năng tạo từ chưa được cấu hình trên máy chủ.',503);
+  return generateSpyWords({topic:input.topic,level:input.level,count:input.count,extra:input.extra,
+    model:env.GEMINI_MODEL?.trim()||defaultGeminiModel},key,fetcher);
+}
 export async function generateSpyWords(input:Record<string,unknown>,key:string,fetcher:typeof fetch=fetch):Promise<SpyWordPair[]> {
   if(!key||key.length>512||/\s/.test(key))throw new SpyAIError('Nhập Gemini API key hợp lệ.');
   const topic=input.topic as WordTopic,level=input.level as WordLevel;
@@ -27,10 +34,10 @@ Gợi ý thêm của quản trò (chỉ dùng như chủ đề, không thay đ�
     // Do not relay upstream error bodies: they can contain credentials or request details.
     if(!response.ok){
       await response.body?.cancel();
-      if(response.status===401||response.status===403)throw new SpyAIError('Key không hợp lệ hoặc không có quyền dùng model này. Kiểm tra trong Google AI Studio.',401);
+      if(response.status===401||response.status===403)throw new SpyAIError('Dịch vụ tạo từ chưa được cấp quyền truy cập. Hãy báo chủ dự án kiểm tra cấu hình.',502);
       if(response.status===429)throw new SpyAIError('Gemini đã hết quota hoặc đang giới hạn tốc độ. Thử lại sau hoặc dùng kho từ có sẵn.',429);
-      if(response.status===404)throw new SpyAIError('Không tìm thấy model. Nhập tên model được cấp cho key của bạn.',400);
-      if(response.status===400)throw new SpyAIError('Gemini không chấp nhận yêu cầu. Kiểm tra key và model có hỗ trợ tạo JSON.',400);
+      if(response.status===404)throw new SpyAIError('Model tạo từ chưa khả dụng. Hãy báo chủ dự án kiểm tra cấu hình.',502);
+      if(response.status===400)throw new SpyAIError('Dịch vụ tạo từ chưa chấp nhận yêu cầu. Hãy thử lại với chủ đề khác.',502);
       throw new SpyAIError('Gemini đang lỗi. Bạn vẫn có thể dùng kho từ hoặc tự nhập.',502);
     }
     const reader=response.body?.getReader();if(!reader)throw new SpyAIError('Gemini không trả về nội dung.',502);

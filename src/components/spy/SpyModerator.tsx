@@ -5,9 +5,10 @@ import { Button } from '../ui/button';
 import { SpySetup } from './SpySetup';
 import { SpyTimer } from './SpyTimer';
 import { SpyWordCard } from './SpyWordCard';
+import { SpyWordPreview } from './SpyWordPreview';
 import { addSpyPlayer, defaultSpySetup, spyRoleLabel, suggestSpyCounts } from '../../../shared/games/spy-setup';
 import {
-  beginSpyVote, commitSpyVote, continueSpyReveal, createSpyGame, drawSpyFirst, drawSpyRoles, drawSpyWords,
+  beginSpyVote, commitSpyVote, continueSpyReveal, createSpyGame, drawSpyFirst, drawSpyRoles, drawSpyWords, rerollSpyWords,
   finishSpySpeaker, guessSpyWhite, settleSpySession, spyClock, spyRecap, spyVoteQuota, spyWinnerName,
   startSpyClues, tieSpyVote, viewSpyCard, noteSpyClue, type SpyGame, type SpySession,
 } from '../../../shared/games/spy-moderator';
@@ -84,7 +85,7 @@ export function SpyModerator() {
     catch(cause){setError(cause instanceof Error?cause.message:'Không thêm được người chơi.');return false;}
   };
   const prepareNext=()=>{
-    const old=current.current!;commit({...old,game:undefined,undo:[]});setSelected([]);setCard(undefined);setShowSecrets(false);setGuess('');
+    const old=current.current!;commit({...old,setup:{...old.setup,wordPreview:undefined},game:undefined,undo:[]});setSelected([]);setCard(undefined);setShowSecrets(false);setGuess('');
   };
   const undo=()=>{
     const old=current.current!,snapshot=old.undo.at(-1);if(!snapshot)return;
@@ -106,7 +107,9 @@ export function SpyModerator() {
       <fieldset className="spy-play" disabled={!!draw}>
         {game.phase==='draw-roles'&&<section className="spy-section"><p>{game.players.length} người · {game.setup.counts.civilian} Dân · {game.setup.counts.spy} Gián điệp · {game.setup.counts.white} Trắng.</p><p className="small-note">{previewNames}</p><Button onClick={()=>spin('Chia vai ngẫu nhiên',drawSpyRoles)}><Shuffle size={18}/>Quay chia vai</Button></section>}
         {game.phase==='draw-words'&&<section className="spy-section"><p>Đã chia đủ vai. Mỗi người nhận một vai và chưa ai xem thẻ.</p><p>{game.setup.wordMode==='random'?'Quay một cặp từ tương đồng. Dân cùng một từ, Gián điệp cùng từ còn lại, Kẻ Trắng không có từ.':'Dùng đúng cặp từ và phe mà quản trò đã chuẩn bị.'}</p><Button onClick={()=>spin('Chọn từ khóa',drawSpyWords)}><Shuffle size={18}/>{game.setup.wordMode==='random'?'Quay cặp từ':'Dùng cặp từ đã chuẩn bị'}</Button></section>}
-        {game.phase==='draw-first'&&<section className="spy-section"><p>Từ khóa đã sẵn sàng. Quay người bắt đầu, sau đó lần lượt theo thứ tự danh sách.</p>{!game.setup.allowWhiteFirst&&game.setup.counts.white>0&&<p className="small-note">Vòng đầu không chọn Kẻ Trắng nói trước.</p>}<Button onClick={()=>spin('Chọn người nói đầu',drawSpyFirst)}><Shuffle size={18}/>Quay người nói đầu</Button></section>}
+        {game.phase==='draw-first'&&<section className="spy-section"><h3>Cặp từ vừa chọn · Chỉ quản trò</h3>{game.words&&<SpyWordPreview words={game.words}/>}
+          {game.setup.wordMode==='random'&&<Button variant="secondary" onClick={()=>spin('Đổi cặp từ',rerollSpyWords)}><Shuffle size={18}/>Quay lại cặp khác</Button>}
+          <p>Duyệt cặp từ, rồi quay người bắt đầu để chuyển sang chia thẻ.</p>{!game.setup.allowWhiteFirst&&game.setup.counts.white>0&&<p className="small-note">Vòng đầu không chọn Kẻ Trắng nói trước.</p>}<Button onClick={()=>spin('Chọn người nói đầu',drawSpyFirst)}><Shuffle size={18}/>Quay người nói đầu</Button></section>}
         {game.phase==='deal'&&<section className="spy-section"><p><strong>{game.players.find(p=>p.id===game.starter)?.name}</strong> sẽ nói đầu tiên.</p><p>Bấm tên, đưa đúng người xem từ, rồi úp thẻ. Không đọc từ thành tiếng.</p>
           <div className="spy-player-grid">{game.players.map(p=><button type="button" key={p.id} onClick={()=>revealCard(p.id)}><strong>{p.name}</strong><small>{p.viewed?'Đã xem · Mở lại':'Chưa xem · Mở thẻ'}</small></button>)}</div>
           <p>{game.players.filter(p=>p.viewed).length}/{game.players.length} người đã xem.</p><Button disabled={game.players.some(p=>!p.viewed)} onClick={()=>action(startSpyClues)}>Bắt đầu vòng gợi ý 1</Button>
@@ -117,6 +120,7 @@ export function SpyModerator() {
           <p>{game.spoken.length}/{game.order.length} người đã nói.{game.cluesBeforeVote>1?' Còn thêm một vòng gợi ý trước khi vote.':''}</p>
           <Button onClick={()=>action(finishSpySpeaker)}>Đã nói · {game.spoken.length+1===game.order.length?'Kết thúc vòng':'Người tiếp theo'}</Button>
           {game.spoken.length===0&&<Button variant="ghost" onClick={()=>spin('Chọn lại người nói đầu',drawSpyFirst)}><Shuffle size={18}/>Quay lại người nói đầu</Button>}
+          <p className="small-note">Ghi gợi ý cho bất kỳ ai trong danh sách bên dưới, theo thứ tự bạn muốn.</p>
           <ol className="spy-speaking-order">{game.order.map(id=>{const p=game.players.find(p=>p.id===id)!;return <li key={id} aria-current={speaker?.id===id?'step':undefined}><div><strong>{p.name}</strong><small>{game.spoken.includes(id)?'Đã nói':speaker?.id===id?'Đang nói':'Chờ lượt'}</small></div><input aria-label={`Ghi chú vòng ${game.clueRound} của ${p.name}`} maxLength={240} placeholder="Gợi ý đã nói…" value={game.clueNotes?.[game.clueRound]?.[id]??''} onChange={e=>{const old=current.current!;commit({...old,game:noteSpyClue(old.game!,id,game.clueRound,e.target.value)});}}/></li>;})}</ol>
           {game.eliminations.some(e=>!e.revealed)&&<p className="spy-secret-note">Người bị loại ở vote đầu đã ngừng chơi. Vai sẽ công bố sau vote thứ hai.</p>}
         </section>}

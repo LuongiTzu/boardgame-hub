@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { builtInSpyWords, filterSpyWords, mergeSpyWords, pairSignature, validWordPair, wordLevels, wordTopics } from '../../shared/games/spy-words';
 import { defaultSpySetup, spySetupWordPool, validateSpySetup } from '../../shared/games/spy-setup';
 import { createSpyGame, drawSpyRoles, drawSpyWords, noteSpyClue } from '../../shared/games/spy-moderator';
-import { generateSpyWords } from '../../worker/spy-words';
+import { generateSpyWords, generateProjectSpyWords } from '../../worker/spy-words';
 
 const roster=Array.from({length:7},(_,i)=>({id:`p${i}`,name:`Người ${i}`,active:true,score:0}));
 describe('Undercover word library and clue notes',()=>{
@@ -47,6 +47,21 @@ const key='test-key-not-a-real-credential';
 const input={topic:'food',level:'easy',count:3,model:'gemini-3.5-flash-lite'};
 function success(pairs:unknown[]){return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({pairs})}]}}]});}
 describe('Gemini word generation proxy',()=>{
+  it('uses the project secret and model, ignoring client credentials and model overrides',async()=>{
+    const fetcher=vi.fn().mockResolvedValue(success([builtInSpyWords[0]]));
+    const pairs=await generateProjectSpyWords({...input,model:'gemini-client-override',apiKey:'untrusted-client-key'},
+      {GEMINI_API_KEY:key,GEMINI_MODEL:'gemini-project-model'},fetcher);
+    const [url,options]=fetcher.mock.calls[0];
+    expect(url).toContain('/gemini-project-model:generateContent');
+    expect(options.headers['x-goog-api-key']).toBe(key);
+    expect(options.body).not.toContain('untrusted-client-key');
+    expect(JSON.stringify(pairs)).not.toContain(key);
+  });
+  it('does not call Google when the project secret is missing, even if a client supplies a key',async()=>{
+    const fetcher=vi.fn();
+    await expect(generateProjectSpyWords({...input,apiKey:key},{},fetcher)).rejects.toMatchObject({status:503});
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it('uses a fixed host and header authentication, asks for structured pairs, and drops invalid or duplicate output',async()=>{
     const pair=builtInSpyWords[0];
     const fetcher=vi.fn().mockResolvedValue(success([pair,{...pair,first:pair.second,second:pair.first},{first:'Giống',second:'Giống',common:'x',difference:'x'}]));

@@ -21,15 +21,23 @@ Danh mục nằm ở `shared/catalog.ts`. `shared/online.ts` dùng lại luật 
 
 Chế độ quản trò dùng bảng màu navy–cam riêng. Kho có sẵn 48 cặp từ, 6 chủ đề và 4 mức/phong cách: Dễ, Trung bình, Khó, Siêu hài hước. Mỗi cặp có điểm chung và khác biệt để quản trò đánh giá. Chọn bộ lọc rồi quay ngẫu nhiên, hoặc bấm dùng một cặp cụ thể. Cặp tự nhập/Gemini được lưu riêng trên thiết bị và dùng offline; không thay cặp từ của ván đang chạy.
 
-**Chỗ gắn key:** Kẻ gián điệp → Quản trò → Kho cặp từ khóa → **Gemini · Tạo cặp từ** → ô **Gemini API key**. Không cần sửa mã nguồn hoặc đặt biến `VITE_*`. Mặc định key chỉ giữ trong tab; muốn dùng lại sau khi đóng trình duyệt, chọn **Nhớ key trên thiết bị này** và **Lưu cấu hình Gemini**. Nút **Quên key** xóa key khỏi tab và bản lưu. Key tách khỏi dữ liệu ván, hoàn tác và kho từ.
+**Chọn và duyệt từ:** ở cả hai chế độ, nút **Chọn từ trong kho** mở danh sách thẻ cặp từ, tìm kiếm và lọc theo chủ đề/mức độ. **Quay cặp từ** hiện rõ từ của từng phe; **Quay lại cặp khác** tránh cặp vừa ra nếu còn lựa chọn khác. Ván online dùng đúng cặp và phe đã xem trước. Chế độ quản trò còn cho quay lại ở bước xem kết quả từ, trước khi chuyển sang chia thẻ.
 
-Chọn một chủ đề và mức độ, nhập số cặp (1–10), rồi bấm **Tạo cặp từ bằng Gemini**. Xem điểm chung/khác biệt trước khi lưu từng cặp hoặc dùng cho ván tiếp theo. Có thể đổi model sang model key được phép dùng. Mặc định là `gemini-3.5-flash-lite`; chức năng dùng quota/gói Gemini của chính key, không tự bật thanh toán. Kho có sẵn và tự nhập không gọi Gemini.
+**Gắn key trong dự án, phía máy chủ:**
 
-Yêu cầu đi qua `/api/spy/words` → Worker → Google, chỉ có chủ đề, mức độ và ý tưởng tạo từ; không gửi tên người chơi hay ghi chú ván. Key chuyển bằng header, không nhúng vào bản build, không lưu trên Worker và không ghi log. API dùng JSON schema, timeout 45 giây, giới hạn 10 lần/phút/IP, không tự thử lại khi hết quota. Khi chạy local cần cả backend (`npm.cmd run dev`), không chỉ `dev:web`. Khi deploy tính năng này phải cập nhật Worker (`npm.cmd run deploy:api`) và Pages.
+- Local: sao chép `.dev.vars.example` thành `.dev.vars` nếu chưa có, điền `GEMINI_API_KEY="key_cua_ban"`, rồi khởi động lại `npm.cmd run dev`. File `.dev.vars` nằm cùng thư mục với `wrangler.api.jsonc` và đã được Git bỏ qua.
+- Web Cloudflare: tại thư mục dự án chạy `npm.cmd run cf:gemini-key`, rồi dán key vào lời nhắc của Wrangler. Lệnh lưu secret `GEMINI_API_KEY` cho Worker **boardgamewithlu-api**; không đặt ở Pages hoặc biến `VITE_*`.
+- Có thể đổi model bằng `GEMINI_MODEL` trong `.dev.vars` khi chạy local, hoặc `npx.cmd wrangler secret put GEMINI_MODEL --config wrangler.api.jsonc` khi chạy Cloudflare. Mặc định dùng `gemini-3.5-flash-lite`.
 
-Tài liệu tích hợp: [Gemini generateContent](https://aistudio.google.com/api-reference/generate-content), [bảo vệ API key](https://aistudio.google.com/docs/api-key), [model Gemini](https://aistudio.google.com/docs/models). Chưa có key thật thì kiểm tra bằng phản hồi giả lập; thử thực tế bằng key của quản trò trong giao diện.
+Người chơi chỉ chọn chủ đề/mức độ và bấm **Tạo cặp từ bằng Gemini**. Key không gửi từ trình duyệt, không có trong bản build hay dữ liệu ván. Cấu hình key cũ trên trình duyệt được xóa khi mở kho từ. Khi chưa cấu hình secret, API trả lỗi 503 và không gọi Google. Xem [hướng dẫn Cloudflare Secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
 
-Khi đang nói gợi ý, quản trò nhập ngay dưới tên người nói hoặc sửa ở hàng người chơi. Ghi chú tự lưu theo người/vòng, không tự chuyển lượt; mục **Gợi ý các vòng đã ghi** vẫn xem được khi tranh luận và cuối ván.
+Chọn một chủ đề và mức độ, nhập số cặp (1–10), rồi bấm **Tạo cặp từ bằng Gemini**. Xem điểm chung/khác biệt trước khi lưu từng cặp hoặc dùng cho ván tiếp theo. Chức năng dùng quota/gói Gemini của key dự án; kho có sẵn và tự nhập không gọi Gemini.
+
+Yêu cầu đi qua `/api/spy/words` → Worker → Google, chỉ có chủ đề, mức độ, số cặp và ý tưởng tạo từ; không gửi tên người chơi hay ghi chú ván. Worker đọc secret rồi xác thực với Google bằng header; không ghi key vào log. Client không thể chọn key hoặc ghi đè model của dự án. API dùng JSON schema, timeout 45 giây, giới hạn 10 lần/phút/IP, không tự thử lại khi hết quota. Khi chạy local cần cả backend (`npm.cmd run dev`), không chỉ `dev:web`. Khi deploy tính năng này phải cập nhật Worker (`npm.cmd run deploy:api`) và Pages.
+
+Tài liệu tích hợp: [Gemini generateContent](https://aistudio.google.com/api-reference/generate-content), [bảo vệ API key](https://aistudio.google.com/docs/api-key), [model Gemini](https://aistudio.google.com/docs/models). Kiểm tra tích hợp bằng phản hồi giả lập; sau khi chủ dự án cấu hình secret có thể thử tạo từ thật trên web.
+
+Quản trò nhập gợi ý cho bất kỳ người nào còn chơi trong vòng hiện tại. Chế độ một máy tự lưu khi nhập; phòng online có nút **Lưu** cạnh từng tên, giữ nội dung đang nhập khi nhận cập nhật phòng và đồng bộ theo người/vòng. Việc ghi chú không tự chuyển lượt nói; lịch sử gợi ý vẫn xem được khi tranh luận và cuối ván.
 
 ## Bản đã deploy
 

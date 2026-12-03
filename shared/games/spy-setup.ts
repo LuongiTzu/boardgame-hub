@@ -9,6 +9,7 @@ export type SpySetup = {
   civilianWord:string; spyWord:string; scoring:boolean; hostName:string; notes:string;
   wordMode:'random'|'custom'; allowWhiteFirst:boolean;
   wordTopic?:WordTopic|'all';wordLevel?:WordLevel|'all';wordPool?:[string,string][];
+  wordPreview?:{civilian:string;spy:string};
 };
 export const spyWordPairs: readonly [string,string][] = builtInSpyWords.map(p=>[p.first,p.second]);
 export function spySetupWordPool(setup:SpySetup):[string,string][] {
@@ -26,6 +27,10 @@ export function defaultSpySetup():SpySetup {
 }
 export function validateSpySetup(setup:SpySetup, players:SpyRosterPlayer[]):string[] {
   const errors:string[]=[];
+  if(setup.wordPreview && (typeof setup.wordPreview.civilian!=='string'||typeof setup.wordPreview.spy!=='string'||
+    !setup.wordPreview.civilian.trim()||!setup.wordPreview.spy.trim()||setup.wordPreview.civilian.length>80||setup.wordPreview.spy.length>80||
+    setup.wordPreview.civilian.trim().toLocaleLowerCase('vi')===setup.wordPreview.spy.trim().toLocaleLowerCase('vi')))
+    errors.push('Cặp từ xem trước phải gồm hai từ khác nhau, mỗi từ tối đa 80 ký tự.');
   if(!Number.isInteger(setup.count)||setup.count<4||setup.count>20)errors.push('Cần 4–20 người chơi.');
   const {civilian,spy,white}=setup.counts;
   if([civilian,spy,white].some(value=>!Number.isInteger(value)||value<0)||civilian+spy+white!==setup.count)

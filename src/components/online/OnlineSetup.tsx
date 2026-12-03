@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { balanceWarnings, roleLabel, suggestRoles, validateSetup, type MRole } from '../../../shared/games/werewolf-moderator';
-import { defaultSpySetup, suggestSpyCounts, spyRoleLabel } from '../../../shared/games/spy-setup';
+import { defaultSpySetup, suggestSpyCounts, spyRoleLabel, validateSpySetup } from '../../../shared/games/spy-setup';
 import type { OnlineCommand, OnlineView } from '../../../shared/online';
 import { SpyWordLibrary } from '../spy/SpyWordLibrary';
 import { factionLabel, roleThemeStyle, RoleName, type RoleFaction } from '../werewolf/RoleVisual';
-import { randomSpyIndex } from '../../../shared/games/spy-moderator';
 import { Button } from '../ui/button';
 
 const roleGroups: Record<RoleFaction, MRole[]> = {
@@ -29,8 +28,10 @@ export function OnlineSetup({ room, blocked, send }: { room: OnlineView; blocked
     setSetup(old => ({ ...old, count, counts: suggestSpyCounts(count) }));
   }, [count]);
   const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
-  const errors = room.gameId === 'werewolf' && count >= 4
-    ? validateSetup(room.players.filter(player => !player.host).map(player => player.name), counts) : [];
+  const participants = room.players.filter(player => !player.host);
+  const errors = count < 4 ? [] : room.gameId === 'werewolf'
+    ? validateSetup(participants.map(player => player.name), counts)
+    : validateSpySetup({ ...setup, count }, participants.map(player => ({ ...player, active: true, score: player.score ?? 0 })));
   const warnings = room.gameId === 'werewolf' && count >= 4 ? balanceWarnings(count, counts) : [];
   const changeRoleCount = (role: MRole, value: number) => {
     if (!Number.isFinite(value)) return;
@@ -41,8 +42,9 @@ export function OnlineSetup({ room, blocked, send }: { room: OnlineView; blocked
     }));
   };
   return <section className={`online-settings ${room.gameId === 'werewolf' ? 'mod-shell mod-flat mod-setup' : 'panel'}`}>
-    <div className="mod-heading"><div><p className="eyebrow">{room.gameId === 'werewolf' ? 'MA SÓI' : 'KẺ GIÁN ĐIỆP'} · CHUẨN BỊ ONLINE</p><h2>Chọn bộ vai</h2></div></div>
-    {count < 4 ? <div className="online-lobby-empty"><h3>Đang chờ bạn bè</h3><p>Cần thêm {4 - count} người để chọn bộ vai và bắt đầu. Gửi lời mời hoặc mã QR phía trên để mọi người vào phòng.</p></div> : <>
+    <div className="mod-heading"><div><p className="eyebrow">{room.gameId === 'werewolf' ? 'MA SÓI' : 'KẺ GIÁN ĐIỆP'} · CHUẨN BỊ ONLINE</p><h2>{room.gameId === 'werewolf' ? 'Chọn bộ vai' : 'Chuẩn bị ván Gián điệp'}</h2></div></div>
+    {count < 4 && <div className="online-lobby-empty"><h3>Đang chờ bạn bè</h3><p>Cần thêm {4 - count} người để bắt đầu. {room.gameId === 'spy' ? 'Bạn có thể chuẩn bị cặp từ và Gemini ngay bên dưới.' : 'Gửi lời mời hoặc mã QR phía trên để mọi người vào phòng.'}</p></div>}
+    {(count >= 4 || room.gameId === 'spy') && <>
     <fieldset className="online-setup-fields" disabled={blocked}>
     {room.gameId === 'werewolf' ? <>
       <p>Thêm hoặc bớt vai sẽ tự điều chỉnh số Dân làng còn lại khi có thể.</p>
@@ -66,18 +68,23 @@ export function OnlineSetup({ room, blocked, send }: { room: OnlineView; blocked
       {warnings.map(message => <p className="small-note" key={message}>{message}</p>)}
       {errors.length > 0 && <div className="notice" role="status">{errors.map(message => <p key={message}>{message}</p>)}</div>}
     </> : <>
-      <div className="online-counts">{(['civilian','spy','white'] as const).map(role => <label key={role}>{spyRoleLabel[role]}
-        <input type="number" min={0} max={20} value={setup.counts[role]} onChange={e => setSetup({ ...setup, counts: { ...setup.counts, [role]: Number(e.target.value) } })}/></label>)}</div>
+      {count >= 4 && <div className="online-counts">{(['civilian','spy','white'] as const).map(role => <label key={role}>{spyRoleLabel[role]}
+        <input type="number" min={0} max={20} value={setup.counts[role]} onChange={e => setSetup({ ...setup, counts: { ...setup.counts, [role]: Number(e.target.value) } })}/></label>)}</div>}
       <label><input type="checkbox" checked={setup.scoring} onChange={e => setSetup({ ...setup, scoring: e.target.checked })}/> Tính điểm cả nhóm qua các ván</label>
       <label>Thảo luận (giây)<input type="number" min={1} max={3600} value={setup.discussionSeconds} onChange={e => setSetup({ ...setup, discussionSeconds: Number(e.target.value) })}/></label>
       <label>Biện hộ (giây)<input type="number" min={1} max={3600} value={setup.defenseSeconds} onChange={e => setSetup({ ...setup, defenseSeconds: Number(e.target.value) })}/></label>
       <label><input type="checkbox" checked={setup.allowWhiteFirst} onChange={e => setSetup({ ...setup, allowWhiteFirst: e.target.checked })}/> Cho phép Kẻ Trắng nói đầu vòng một</label>
-      <SpyWordLibrary setup={setup} onChange={setSetup}/>
+      <SpyWordLibrary setup={setup} onChange={next => setSetup(current => ({ ...current,
+        wordMode: next.wordMode, wordTopic: next.wordTopic, wordLevel: next.wordLevel,
+        wordPool: next.wordPool, wordPreview: next.wordPreview, civilianWord: next.civilianWord, spyWord: next.spyWord,
+      }))}/>
+      {setup.wordMode === 'random' && !setup.wordPreview && <p className="small-note">Bấm “Quay cặp từ” để xem và duyệt từ trước khi chia thẻ.</p>}
+      {errors.length > 0 && <div className="notice" role="status">{errors.map(message => <p key={message}>{message}</p>)}</div>}
     </>}
-    <div className="mod-actions"><Button disabled={blocked || errors.length > 0} onClick={() => {
-      // Send one randomly chosen pair, so a large private library never bloats the room command.
-      const pool = setup.wordPool;
-      const wordPool = setup.wordMode === 'random' && pool?.length ? [pool[randomSpyIndex(pool.length)]] : pool;
+    <div className="mod-actions"><Button disabled={blocked || count < 4 || errors.length > 0 || (room.gameId === 'spy' && setup.wordMode === 'random' && !setup.wordPreview)} onClick={() => {
+      // Send only the approved preview, preserving its faction orientation.
+      const wordPool: [string, string][] | undefined = setup.wordMode === 'random' && setup.wordPreview
+        ? [[setup.wordPreview.civilian, setup.wordPreview.spy]] : undefined;
       void send({ type: 'start', counts, spySetup: { ...setup, count, wordPool } });
     }}>Chia vai & bắt đầu</Button></div>
     </fieldset></>}

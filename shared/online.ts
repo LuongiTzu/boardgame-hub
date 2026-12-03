@@ -208,8 +208,10 @@ export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: 
     }
     case 'clue': {
       requireThat(game.spy?.phase === 'clues', 'Chưa đến lượt gợi ý.');
-      const id = game.spy.order[game.spy.spoken.length];
-      requireThat(actor.host || actor.id === id, 'Chưa đến lượt nói của bạn.');
+      const speaker = game.spy.order[game.spy.spoken.length];
+      const id = actor.host ? cmd.actorId ?? speaker : actor.id;
+      requireThat(actor.host || actor.id === speaker, 'Chưa đến lượt nói của bạn.');
+      requireThat(game.spy.order.includes(id) && game.spy.players.some(p => p.id === id && p.alive), 'Người này không tham gia vòng gợi ý hiện tại.');
       requireThat(typeof cmd.text === 'string' && cmd.text.length <= 240, 'Gợi ý tối đa 240 ký tự.');
       game.spy = spy.noteSpyClue(game.spy, id, game.spy.clueRound, cmd.text); break;
     }

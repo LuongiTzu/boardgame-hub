@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSpySetup, suggestSpyCounts, type SpyRole } from '../../shared/games/spy-setup';
 import { beginSpyVote, commitSpyVote, continueSpyReveal, createSpyGame, drawSpyFirst, drawSpyRoles, drawSpyWords,
-  finishSpySpeaker, guessSpyWhite, settleSpySession, spyVoteQuota, startSpyClues, tieSpyVote, viewSpyCard,
+  finishSpySpeaker, guessSpyWhite, settleSpySession, spyVoteQuota, startSpyClues, tieSpyVote, viewSpyCard, rollSpyWordPreview, rerollSpyWords,
   type SpyGame, type SpySession } from '../../shared/games/spy-moderator';
 
 const first=()=>0;
@@ -19,6 +19,22 @@ function toVote(game:SpyGame):SpyGame {
 const roleIds=(g:SpyGame,role:SpyRole)=>g.players.filter(p=>p.role===role).map(p=>p.id);
 
 describe('Undercover moderator game',()=>{
+  it('shows a repeat-free preview and deals exactly the approved faction words',()=>{
+    const setup={...defaultSpySetup(),wordPool:[['A','B'],['C','D']] as [string,string][]};
+    const preview=rollSpyWordPreview(setup,first);
+    expect(preview).toEqual({civilian:'A',spy:'B'});
+    const second=rollSpyWordPreview({...setup,wordPreview:preview},first);
+    expect(second).toEqual({civilian:'C',spy:'D'});
+    const roster=Array.from({length:7},(_,i)=>({id:`p${i}`,name:`Name ${i}`,active:true,score:0}));
+    const game=drawSpyRoles(createSpyGame({...setup,wordPreview:second},roster),first);
+    const dealt=drawSpyWords(game,()=>{throw Error('must not reroll an approved pair');});
+    expect(dealt.words).toEqual(second);
+    const rerolled=rerollSpyWords(dealt,first);
+    expect(rerolled.words).toEqual(preview);
+    expect(rerolled.players).toEqual(dealt.players);
+    expect(()=>rerollSpyWords(drawSpyFirst(rerolled,first))).toThrow('bước hiện tại');
+    expect(rollSpyWordPreview({...setup,wordPool:[['A','B']],wordPreview:preview},first)).toEqual(preview);
+  });
   it('distributes the exact counts, same faction words, and a non-white first speaker by default',()=>{
     for(let count=4;count<=20;count++){
       const g=ready(count);

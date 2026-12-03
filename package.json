@@ -21,6 +21,7 @@
     "deploy": "npm run check && npm run deploy:api && npm run deploy:web",
     "cf:create-web": "wrangler pages project create boardgamewithlu --production-branch main",
     "cf:login": "wrangler login",
+    "cf:gemini-key": "wrangler secret put GEMINI_API_KEY --config wrangler.api.jsonc",
     "cf:whoami": "wrangler whoami"
   },
   "dependencies": {

@@ -14,6 +14,17 @@ import { slotRole } from '../../../shared/games/werewolf-moderator';
 import './online.css';
 
 type Send = (command: Omit<OnlineCommand, 'id' | 'phaseId'>) => Promise<void>;
+function HostClueNote({ player, value, blocked, send }: { player: OnlineView['players'][number]; value: string; blocked: boolean; send: Send }) {
+  const [draft, setDraft] = useState<string>();
+  useEffect(() => { if (draft === value) setDraft(undefined); }, [value, draft]);
+  const dirty = draft !== undefined && draft !== value;
+  return <div className="online-clue-row">
+    <label>Gợi ý của {player.name}<input maxLength={240} value={draft ?? value} placeholder="Ghi gợi ý người này đã nói…" onChange={event => setDraft(event.target.value)}/></label>
+    <Button size="sm" disabled={blocked || !dirty} onClick={() => void send({ type: 'clue', actorId: player.id, text: draft ?? value })} aria-label={`Lưu gợi ý của ${player.name}`}>Lưu</Button>
+    <small>{dirty ? 'Chưa lưu' : value ? 'Đã lưu' : 'Chưa có gợi ý'} · {player.online ? 'Online' : 'Mất kết nối'}</small>
+  </div>;
+}
+
 function ActionPicker({ task, blocked, submitted, onSubmit }: {
   task: NonNullable<OnlineView['task']> & { names: OnlineView['players'] }; blocked: boolean;
   submitted?: OnlineView['choice']; onSubmit: (targets: string[], kind?: string) => void;
@@ -172,8 +183,10 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
       {phase === 'day' && <section className="panel"><div className="online-day-art"/><h3>Thông báo buổi sáng</h3><p>{room.log.filter(line => line.startsWith('Sáng ngày')).at(-1)}</p></section>}
       {room.announcements.map(line => <p className="notice" key={line}>{line}</p>)}
       {(phase === 'clues' || phase === 'white-guess') && <section className="panel"><h3>{phase === 'clues' ? 'Đang nói' : 'Đang đoán'} · {names.find(p => p.id === room.speaker)?.name}</h3>
-        {(canSpeak || canGuess) && <><label>{canGuess ? 'Đoán từ của Dân' : 'Ghi lại gợi ý'}<input maxLength={canGuess ? 80 : 240} value={text} onChange={e => setText(e.target.value)}/></label>
+        {((canSpeak && !room.me.host) || canGuess) && <><label>{canGuess ? 'Đoán từ của Dân' : 'Ghi lại gợi ý'}<input maxLength={canGuess ? 80 : 240} value={text} onChange={e => setText(e.target.value)}/></label>
           <Button disabled={blocked || !text.trim()} onClick={() => void send({ type: canGuess ? 'guess' : 'clue', text })}>{canGuess ? 'Chốt câu trả lời' : 'Lưu gợi ý'}</Button></>}
+        {phase === 'clues' && room.me.host && <div className="online-clue-notes"><p>Nhập gợi ý cho bất kỳ ai trong vòng {room.round}, rồi bấm Lưu cạnh tên người đó.</p>
+          {names.filter(p => !p.host && p.alive).map(p => <HostClueNote key={`${room.round}:${p.id}`} player={p} value={room.clueNotes?.[room.round]?.[p.id] ?? ''} blocked={blocked} send={send}/>)}</div>}
       </section>}
       {room.task && <ActionPicker key={room.phaseId} task={{ ...room.task, names }} submitted={room.choice}
         blocked={blocked || (phase === 'night' && room.task.label !== 'CẮN' && !!room.choice)}
