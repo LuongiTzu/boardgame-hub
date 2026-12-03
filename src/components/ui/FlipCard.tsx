@@ -199,7 +199,9 @@ export default function FlipCard({
     const b = g.hist[g.hist.length - 1];
     if (!cancelled && a && b && b.t > a.t && performance.now() - b.t < 60)
       velocity = ((b.v - a.v) / (b.t - a.t)) * 1000;
-    const to = cancelled ? snap(g.base) : clamp(snap(here + velocity * FLING), snap(here) - 180, snap(here) + 180);
+    // One gesture changes at most one face, even when a quick flick has high velocity.
+    const base = snap(g.base);
+    const to = cancelled ? base : clamp(snap(here + velocity * FLING), base - 180, base + 180);
     settle(to, velocity, false);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {

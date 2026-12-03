@@ -50,7 +50,7 @@
 .mod-flat .mod-roster{min-width:0}.mod-flat .role-visibility{margin:0 0 20px;width:100%}
 .mod-flat.mod-day .moderator-setup{grid-template-columns:1fr}
 .mod-flat.mod-day .mod-roster{border-top:1px solid #ffffff30;padding-top:18px}
-.mod-flat .morning-art{height:210px;background:url('/art/roles/day.webp') center 45%/cover}
+.mod-flat .morning-art{height:auto;aspect-ratio:3/2;max-height:360px;background:#a9ddf4 url('/art/roles/day.webp') center/contain no-repeat}
 .mod-flat .morning-result{padding:24px 0;border-bottom:1px solid #bfa776}
 .morning-result .eyebrow{display:flex;align-items:center;gap:8px;color:#e8c98f}
 .morning-result h3{font-size:1.8rem;line-height:1.25}
@@ -63,5 +63,5 @@
 .clock-editor{display:flex;justify-content:center;align-items:center;gap:12px;margin:20px 0}.clock-editor label{width:85px;margin:0;text-align:center;color:#adbead}.clock-editor input{text-align:center;font:500 1.5rem ui-monospace,monospace;padding:8px}.clock-editor>span{margin-top:22px;font-size:1.5rem}
 .clock-controls{display:grid;grid-template-columns:1.5fr 1fr;gap:12px}.mod-flat .clock-start{min-height:56px;background:#cee898;color:#172416}.mod-flat .clock-pause{min-height:56px;background:#f0c575;color:#302310}.mod-flat .clock-reset{border:1px solid #768578;background:transparent;color:#dce4da}
 .mod-flat .vote-next{margin:0 0 24px}
-@media(max-width:720px){.mod-shell.mod-flat .moderator-setup{grid-template-columns:1fr;gap:24px}.mod-flat.mod-setup .moderator-setup>aside{display:none}.mod-flat .mod-heading h2{font-size:1.35rem}.mod-flat .role-turn-hero{min-height:200px}.mod-flat .mod-steps{gap:16px}.mod-flat .role-turn-tip{font-size:.84rem}.mod-flat .mod-notes .panel{padding:0}.mod-flat .mod-actions{gap:8px}.mod-flat .mod-actions .button{padding:10px;font-size:.87rem}.mod-flat .morning-art{height:180px}.mod-flat .morning-result h3{font-size:1.5rem}}
+@media(max-width:720px){.mod-shell.mod-flat .moderator-setup{grid-template-columns:1fr;gap:24px}.mod-flat.mod-setup .moderator-setup>aside{display:none}.mod-flat .mod-heading h2{font-size:1.35rem}.mod-flat .role-turn-hero{min-height:200px}.mod-flat .mod-steps{gap:16px}.mod-flat .role-turn-tip{font-size:.84rem}.mod-flat .mod-notes .panel{padding:0}.mod-flat .mod-actions{gap:8px}.mod-flat .mod-actions .button{padding:10px;font-size:.87rem}.mod-flat .morning-art{height:auto;max-height:280px}.mod-flat .morning-result h3{font-size:1.5rem}}
 @media(prefers-reduced-motion:reduce){.mod-flat .target.selected{animation:none}.mod-flat *{scroll-behavior:auto!important}}

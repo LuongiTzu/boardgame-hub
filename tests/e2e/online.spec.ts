@@ -1,0 +1,126 @@
+import { test, expect, type Page, type BrowserContext } from '@playwright/test';
+import type { Session } from '../../src/lib/db';
+import type { OnlineView, OnlineCommand } from '../../shared/online';
+
+async function session(page: Page): Promise<Session> {
+  return page.evaluate(() => new Promise((resolve, reject) => {
+    const request = indexedDB.open('boardgamewithlu');
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result, query = db.transaction('sessions').objectStore('sessions').getAll();
+      query.onsuccess = () => { db.close(); resolve(query.result[0]); };
+    };
+  }));
+}
+async function snapshot(page: Page, seat: Session): Promise<OnlineView> {
+  const response = await page.request.get(`/api/rooms/${seat.code}`, { headers: { Authorization: `Bearer ${seat.token}` } });
+  expect(response.status()).toBe(200);
+  return (await response.json()).room;
+}
+async function act(page: Page, seat: Session, input: Omit<OnlineCommand, 'id' | 'phaseId'>) {
+  const view = await snapshot(page, seat);
+  const response = await page.request.post(`/api/rooms/${seat.code}/command`, {
+    headers: { Authorization: `Bearer ${seat.token}` }, data: { ...input, id: crypto.randomUUID(), phaseId: view.phaseId },
+  });
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()).room as OnlineView;
+}
+
+for (const gameId of ['werewolf', 'spy'] as const) {
+  test(`${gameId}: five devices, private flip cards, player actions, host recovery and completed round`, async ({ browser }) => {
+    const contexts: BrowserContext[] = [], errors: string[] = [];
+    const makePage = async () => {
+      const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+      contexts.push(context); const page = await context.newPage();
+      page.on('pageerror', error => errors.push(error.message)); page.on('dialog', dialog => void dialog.accept());
+      return page;
+    };
+    try {
+      let host = await makePage(); await host.goto(`/?game=${gameId}&mode=multiplayer`);
+      await host.getByLabel('Tên của bạn').fill('Lu');
+      await host.getByRole('button', { name: /^Tạo phòng / }).click();
+      await expect(host.getByText('Đã kết nối', { exact: true })).toBeVisible();
+      const owner = await session(host);
+      expect(owner.protocol).toBe(2); expect(owner.gameId).toBe(gameId);
+      const seats: { page: Page; seat: Session }[] = [];
+      for (const name of ['An', 'Bình', 'Chi', 'Dũng']) {
+        const page = await makePage(); await page.goto(`/?game=${gameId}&mode=multiplayer&room=${owner.code}`);
+        await page.getByLabel('Tên của bạn').fill(name); await page.getByRole('button', { name: 'Vào phòng', exact: true }).click();
+        await expect(page.getByText('Đã kết nối', { exact: true })).toBeVisible();
+        seats.push({ page, seat: await session(page) });
+      }
+      await host.getByRole('button', { name: 'Chia vai & bắt đầu' }).click();
+      await expect(host.locator('.online-phase')).toContainText('Nhận thẻ');
+      for (const { page } of seats) {
+        const card = page.getByRole('button', { name: 'Mở thẻ bí mật' });
+        await expect(card).toHaveAttribute('aria-pressed', 'false');
+        if (page === seats[0].page) {
+          await card.scrollIntoViewIfNeeded();
+          const bounds = (await card.boundingBox())!;
+          await page.mouse.move(bounds.x + 30, bounds.y + 160);
+          await page.mouse.down();
+          await page.mouse.move(bounds.x + 240, bounds.y + 160, { steps: 12 });
+          await page.mouse.up();
+          await expect(page.getByRole('button', { name: 'Úp thẻ bí mật' })).toHaveAttribute('aria-pressed', 'true');
+          await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+          await expect(card).toHaveAttribute('aria-pressed', 'false');
+        } else await page.emulateMedia({ reducedMotion: 'reduce' });
+        await card.focus(); await page.keyboard.press('Enter');
+        await expect(page.getByRole('button', { name: 'Úp thẻ bí mật' })).toHaveAttribute('aria-pressed', 'true');
+        await page.getByRole('button', { name: 'Úp thẻ', exact: true }).click();
+      }
+      await expect(host.getByRole('button', { name: 'Bắt đầu lượt chơi' })).toBeEnabled();
+      await host.getByRole('button', { name: 'Bắt đầu lượt chơi' }).click();
+      let state = await snapshot(host, owner);
+      const victim = seats.find(p => !state.players.find(q => q.id === p.seat.playerId)?.role?.includes('Sói'))!;
+      const view = await snapshot(victim.page, victim.seat);
+      expect(view.hostWolf).toBeUndefined(); expect(view.hostSpy).toBeUndefined(); expect(view.choices).toBeUndefined();
+      expect(view.players.every(p => p.role === undefined && p.word === undefined)).toBe(true);
+      await victim.page.screenshot({ path: `test-results/${gameId}-online-card.png`, fullPage: true });
+      // Host disconnect pauses the server state; the same IndexedDB seat resumes it.
+      const hostContext = host.context(); await host.close();
+      await expect(victim.page.getByText('Ván đang tạm dừng vì quản trò mất kết nối.')).toBeVisible();
+      host = await hostContext.newPage(); await host.goto(`/?room=${owner.code}`);
+      await expect(host.getByRole('button', { name: 'Tiếp tục ván', exact: true })).toBeEnabled();
+      await host.getByRole('button', { name: 'Tiếp tục ván', exact: true }).click();
+      if (gameId === 'werewolf') {
+        state = await snapshot(host, owner);
+        const wolf = seats.find(p => state.players.find(q => q.id === p.seat.playerId)?.role === 'Sói thường')!;
+        await wolf.page.locator('.online-action').getByRole('button', { name: victim.seat.name, exact: true }).click();
+        await wolf.page.getByRole('button', { name: 'Xác nhận lựa chọn', exact: true }).click();
+        await expect(wolf.page.getByText(/Đã ghi nhận/)).toBeVisible();
+        await wolf.page.reload(); await expect(wolf.page.getByText('Đã kết nối', { exact: true })).toBeVisible();
+        expect((await snapshot(wolf.page, wolf.seat)).choice?.targets).toEqual([victim.seat.playerId]);
+        state = await act(host, owner, { type: 'next' });
+        const seer = seats.find(p => state.players.find(q => q.id === p.seat.playerId)?.role === 'Tiên tri')!;
+        await act(seer.page, seer.seat, { type: 'action', targets: [wolf.seat.playerId] });
+        expect((await snapshot(seer.page, seer.seat)).messages.join(' ')).toContain('là Sói');
+        state = await act(host, owner, { type: 'next' });
+        expect(state.phase).toBe('day'); expect(state.players.find(p => p.id === victim.seat.playerId)?.alive).toBe(false);
+        await act(host, owner, { type: 'next' });
+        for (const p of seats.filter(p => p.seat.playerId !== victim.seat.playerId)) await act(p.page, p.seat, { type: 'action', targets: [wolf.seat.playerId] });
+        state = await act(host, owner, { type: 'next' }); expect(state.phase).toBe('ended');
+      } else {
+        for (let index = 0; index < 8; index++) {
+          state = await snapshot(host, owner);
+          const speaker = seats.find(p => p.seat.playerId === state.speaker)!;
+          await act(speaker.page, speaker.seat, { type: 'clue', text: `Gợi ý ${index}` });
+          await act(host, owner, { type: 'next' });
+        }
+        state = await act(host, owner, { type: 'next' }); expect(state.phase).toBe('vote');
+        const spy = state.hostSpy!.players.find(p => p.role === 'spy')!;
+        for (const p of seats) await act(p.page, p.seat, { type: 'action', targets: [spy.id] });
+        state = await act(host, owner, { type: 'next', targets: [spy.id] }); expect(state.phase).toBe('reveal');
+        state = await act(host, owner, { type: 'next' }); expect(state.phase).toBe('ended');
+      }
+      expect(state.recap).toBeTruthy();
+      // Recovery rotates both secrets and rejects the previous credential.
+      const oldSeat = victim.seat;
+      const recovered = await host.request.post(`/api/rooms/${owner.code}/recover`, { data: { recovery: oldSeat.recovery } });
+      expect(recovered.status()).toBe(200); expect((await recovered.json()).playerId).toBe(oldSeat.playerId);
+      expect((await host.request.get(`/api/rooms/${owner.code}`, { headers: { Authorization: `Bearer ${oldSeat.token}` } })).status()).toBe(401);
+      expect(errors).toEqual([]);
+      expect(await host.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    } finally { await Promise.all(contexts.map(context => context.close())); }
+  });
+}

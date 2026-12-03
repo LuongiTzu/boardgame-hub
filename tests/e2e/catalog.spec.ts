@@ -71,15 +71,14 @@ test('select game and mode, keep moderator drafts independent, restore offline',
   await page.getByRole('button', { name: 'Thư viện game', exact: true }).click();
   await page.getByRole('button', { name: 'Chọn Kẻ gián điệp', exact: true }).click();
   await page.getByRole('button', { name: 'Chọn chế độ nhiều người chơi', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Kẻ gián điệp · Nhiều người chơi' })).toBeVisible();
-  await expect(page.getByText('Hiện chưa thể tạo phòng hoặc bắt đầu ván Kẻ gián điệp.')).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Tạo phòng/ })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Kẻ gián điệp', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Tạo phòng Kẻ gián điệp', exact: true })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Chế độ quản trò', exact: true })).toBeVisible();
 });
 
-test('API rejects unimplemented games and local-only mode instead of creating a Werewolf room', async ({ request }) => {
-  for (const selection of [{ gameId: 'spy', mode: 'multiplayer' }, { gameId: 'werewolf', mode: 'moderator' }, { gameId: 'unknown', mode: 'multiplayer' }]) {
+test('API rejects unknown games and local-only mode instead of creating a Werewolf room', async ({ request }) => {
+  for (const selection of [{ gameId: 'werewolf', mode: 'moderator' }, { gameId: 'unknown', mode: 'multiplayer' }]) {
     const response = await request.post('/api/rooms', { data: { name: 'Kiểm thử', ...selection } });
     expect(response.status()).toBe(400);
     expect((await response.json()).error).toBeTruthy();

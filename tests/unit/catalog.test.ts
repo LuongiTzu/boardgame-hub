@@ -6,7 +6,7 @@ describe('room game selection', () => {
     expect(onlineSelection({ gameId: 'werewolf', mode: 'multiplayer' })).toEqual({ gameId: 'werewolf', mode: 'multiplayer' });
   });
   it('never silently substitutes Werewolf for an unavailable game or local mode', () => {
-    expect(() => onlineSelection({ gameId: 'spy', mode: 'multiplayer' })).toThrow('đang được chuẩn bị');
+    expect(onlineSelection({ gameId: 'spy', mode: 'multiplayer' })).toEqual({ gameId: 'spy', mode: 'multiplayer' });
     expect(() => onlineSelection({ gameId: 'unknown' })).toThrow('không được hỗ trợ');
     expect(() => onlineSelection({ gameId: 'werewolf', mode: 'moderator' })).toThrow('không tạo phòng online');
   });

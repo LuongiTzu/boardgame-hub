@@ -9,12 +9,13 @@ export function useRoom<V extends RoomView | OnlineView = RoomView, C extends Co
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const socket = useRef<WebSocket | undefined>(undefined); const alive = useRef(true); const latest = useRef<V | undefined>(undefined);
   const sending = useRef(false); const reconnectNow = useRef<() => void>(() => {});
+  const enqueuing = useRef(false);
   const pendingKey = `${session.code}:${session.playerId}`;
   const update = useCallback((value: V) => {
     if (latest.current && value.version < latest.current.version) return;
     latest.current = value; setRoom(value);
     if (value.phase === 'ended') {
-      void db.history.put({ id: `${value.code}:${value.phaseId}`, code: value.code, savedAt: Date.now(), winner: value.winner ?? '', players: value.players.filter(p => !p.host).map(p => ({ name: p.name, role: p.role })) }).catch(() => {});
+      void db.history.put({ id: `${value.code}:${value.phaseId}`, code: value.code, gameId: value.gameId ?? 'werewolf', savedAt: Date.now(), winner: value.winner ?? '', players: value.players.filter(p => !p.host).map(p => ({ name: p.name, role: p.role })) }).catch(() => {});
     }
   }, []);
   const flush = useCallback(async () => {
@@ -89,12 +90,15 @@ export function useRoom<V extends RoomView | OnlineView = RoomView, C extends Co
     return () => { stopped = true; alive.current = false; clearTimeout(timer); clearInterval(heartbeat); socket.current?.close(1000, 'Rời màn hình phòng'); document.removeEventListener('visibilitychange', foreground); window.removeEventListener('online', foreground); window.removeEventListener('offline', offline); };
   }, [session.code, session.token, update, flush]);
   const send = async (command: Omit<C, 'id' | 'phaseId'>) => {
-    if (!latest.current || status !== 'online' || sending.current) return;
+    if (!latest.current || status !== 'online' || sending.current || enqueuing.current) return;
+    const phaseId = latest.current.phaseId;
+    enqueuing.current = true;
     try {
       if (await db.pending.get(pendingKey)) { await flush(); return; }
-      await db.pending.put({ key: pendingKey, command: { ...command, id: crypto.randomUUID(), phaseId: latest.current.phaseId } });
+      await db.pending.put({ key: pendingKey, command: { ...command, id: crypto.randomUUID(), phaseId } as Command | OnlineCommand });
       await flush();
     } catch { setError('Không lưu được thao tác trên thiết bị. Hãy kiểm tra dung lượng hoặc chế độ riêng tư.'); }
+    finally { enqueuing.current = false; }
   };
   return { room, status, error, busy, send, retry: () => reconnectNow.current() };
 }

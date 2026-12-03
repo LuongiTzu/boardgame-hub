@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { CircleHelp, Copy, Dice5, Download, Eye, EyeOff, History, Home, LoaderCircle, LockKeyhole, LogOut, Minus, Moon, Pause, Play, Plus, Radio, RotateCcw, Shield, Skull, Sparkles, Sun, Timer, Users, WifiOff, X } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { GameHub } from './components/GameHub';
+import { OnlineRoom } from './components/online/OnlineRoom';
 import { gameById, type GameDefinition } from '../shared/catalog';
 import { db, type HistoryItem, type LocalScore, type Session } from './lib/db';
 import { api } from './lib/api';
@@ -43,7 +44,7 @@ export function App() {
     {installHelp && <div className="top-notice"><Notice>Android: mở menu trình duyệt → Cài đặt ứng dụng. iPhone: Safari → Chia sẻ → Thêm vào Màn hình chính. Chế độ phòng online cần kết nối mạng.</Notice></div>}
     {storageError && <div className="top-notice"><Notice>{storageError}</Notice></div>}
     {needRefresh && !session && <div className="top-notice"><Notice kind="success">Có phiên bản mới. <Button size="sm" onClick={() => void updateServiceWorker(true)}>Cập nhật</Button></Notice></div>}
-    {session ? <Room key={`${session.code}:${session.token}`} session={session} leave={leave}/> : <>
+    {session ? session.protocol === 2 ? <OnlineRoom key={`${session.code}:${session.token}`} session={session} leave={leave}/> : <Room key={`${session.code}:${session.token}`} session={session} leave={leave}/> : <>
       <nav className="navigation" aria-label="Điều hướng chính">{[{ id: 'home', label: 'Bàn chơi', icon: Home }, { id: 'tools', label: 'Tiện ích', icon: Dice5 }, { id: 'history', label: 'Lịch sử', icon: History }].map(({ id, label, icon: Icon }) => <button key={id} aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'selected' : ''} onClick={() => setTab(id as typeof tab)}><Icon size={17}/>{label}</button>)}</nav>
       <main className="main-content">{tab === 'home' ? <>
         <GameHub key={hubKey} renderOnline={game => <Entry game={game} onEnter={enter}/>}/>
@@ -62,7 +63,7 @@ function Entry({ game, onEnter }: { game: GameDefinition; onEnter(session: Sessi
     try {
       const roomCode = code.trim().toUpperCase();
       if (mode !== 'create' && !/^[A-Z2-9]{8}$/.test(roomCode)) throw new Error('Mã phòng gồm 8 chữ cái hoặc số.');
-      const result = await api<Omit<Session, 'name' | 'savedAt'>>(mode === 'create' ? '/rooms' : `/rooms/${roomCode}/${mode}`, { data: mode === 'recover' ? { recovery: recovery.trim() } : { name: name.trim(), gameId: game.id, mode: 'multiplayer' } });
+      const result = await api<Omit<Session, 'name' | 'savedAt'>>(mode === 'create' ? '/rooms' : `/rooms/${roomCode}/${mode}`, { data: mode === 'recover' ? { recovery: recovery.trim() } : { name: name.trim(), gameId: game.id, mode: 'multiplayer', protocol: 2 } });
       await onEnter({ ...result, name: mode === 'recover' ? 'Phiên đã khôi phục' : name.trim(), savedAt: Date.now() });
     } catch (e) { setError(e instanceof Error ? e.message : 'Không kết nối được. Hãy thử lại.'); }
     finally { setBusy(false); }
@@ -122,5 +123,5 @@ function LocalHistory() {
   const [items, setItems] = useState<HistoryItem[]>([]); const [error, setError] = useState('');
   useEffect(() => { void db.history.orderBy('savedAt').reverse().toArray().then(setItems).catch(() => setError('Không đọc được lịch sử trên thiết bị.')); }, []);
   const download = () => { const url = URL.createObjectURL(new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = 'boardgamewithlu-history.json'; a.click(); URL.revokeObjectURL(url); };
-  return <><div className="page-intro"><p className="eyebrow">NHỮNG VÁN ĐÃ QUA</p><h1>Chuyện ở bàn chơi.</h1><p>Kết quả được lưu trên thiết bị khi bạn xem màn hình kết thúc ván.</p></div>{error && <Notice>{error}</Notice>}{items.length ? <><Button variant="secondary" onClick={download}><Download size={17}/> Xuất lịch sử JSON</Button><div className="history-grid">{items.map(item => <section className="panel" key={item.id}><span className="tag">MA SÓI · {item.code}</span><h2>{item.winner === 'village' ? 'Dân làng chiến thắng' : 'Phe Sói chiến thắng'}</h2><p>{new Date(item.savedAt).toLocaleString('vi-VN')}</p><p>{item.players.map(p => p.name).join(' · ')}</p></section>)}</div></> : <div className="empty-state"><History size={40}/><h2>Ván đầu tiên đang chờ.</h2><p>Hoàn thành một ván Ma Sói để lưu lại câu chuyện của nhóm.</p></div>}</>;
+  return <><div className="page-intro"><p className="eyebrow">NHỮNG VÁN ĐÃ QUA</p><h1>Chuyện ở bàn chơi.</h1><p>Kết quả được lưu trên thiết bị khi bạn xem màn hình kết thúc ván.</p></div>{error && <Notice>{error}</Notice>}{items.length ? <><Button variant="secondary" onClick={download}><Download size={17}/> Xuất lịch sử JSON</Button><div className="history-grid">{items.map(item => <section className="panel" key={item.id}><span className="tag">{gameById(item.gameId ?? 'werewolf')?.name} · {item.code}</span><h2>{item.winner === 'village' ? 'Dân làng chiến thắng' : item.winner === 'wolves' ? 'Phe Sói chiến thắng' : item.winner + ' chiến thắng'}</h2><p>{new Date(item.savedAt).toLocaleString('vi-VN')}</p><p>{item.players.map(p => p.name).join(' · ')}</p></section>)}</div></> : <div className="empty-state"><History size={40}/><h2>Ván đầu tiên đang chờ.</h2><p>Hoàn thành một ván Ma Sói để lưu lại câu chuyện của nhóm.</p></div>}</>;
 }

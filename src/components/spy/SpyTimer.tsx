@@ -3,7 +3,7 @@ import { Pause, Play, RotateCcw } from 'lucide-react';
 import { Button } from '../ui/button';
 import { spyClock, type SpyClock } from '../../../shared/games/spy-moderator';
 
-function bell(audio:AudioContext) {
+export function bell(audio:AudioContext) {
   for(let i=0;i<3;i++) {
     const oscillator=audio.createOscillator(),gain=audio.createGain(),at=audio.currentTime+i*.5;
     oscillator.frequency.value=i===2?784:988;

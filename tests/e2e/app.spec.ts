@@ -40,6 +40,11 @@ test('five devices: private roles, moderator pause, wolf resume, stale turn and 
   };
   try {
     const host = await makePage(); await host.goto('/');
+    // Exercise stored v1 rooms alongside the separate multiplayer v2 suite.
+    await host.route('**/api/rooms', async route => {
+      const data = route.request().postDataJSON(); delete data.protocol;
+      await route.continue({ postData: JSON.stringify(data) });
+    });
     await host.getByRole('button', { name: 'Chọn Ma Sói', exact: true }).click();
     await host.getByRole('button', { name: 'Chọn chế độ nhiều người chơi', exact: true }).click();
     await host.getByLabel('Tên của bạn').fill('Quản trò Lu');

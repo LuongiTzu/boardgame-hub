@@ -1,0 +1,31 @@
+.online-room { max-width: 1000px; margin: 32px auto; }
+.online-room h1 { font-size: clamp(1.5rem, 5vw, 2.5rem); }
+.online-room .panel { margin: 22px 0; }
+.online-phase { scroll-margin-top: 20px; margin: 25px 0; }
+.online-invite { display: grid; justify-items: center; gap: 12px; padding: 20px; }
+.online-invite p { overflow-wrap: anywhere; }
+.online-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
+.online-counts label { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.online-counts input { width: 70px; }
+.online-settings input[type=checkbox] { width: 20px; min-height: 20px; }
+.online-room details summary { cursor: pointer; min-height: 44px; padding: 12px 0; }
+.online-roster { list-style: none; padding: 0; }
+.online-roster li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.online-roster li span { font-size: .85rem; }
+.online-action { padding: 20px 0; border-bottom: 1px solid var(--border); }
+.online-clock { padding: 24px 0; }
+.online-clock [role=timer] { font: 700 3.5rem monospace; color: var(--lime); }
+.online-clock input { max-width: 140px; }
+.online-day-art { aspect-ratio: 3/2; max-height: 360px; background: #a9ddf4 url('/art/roles/day.webp') center/contain no-repeat; }
+.private-card-area { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 26px 0 36px; }
+.private-card-cover { width: 100%; height: 100%; object-fit: cover; }
+.private-card-caption { position: absolute; inset: auto 0 0; background: #081322e6; padding: 20px 14px; color: white; text-align: center; }
+.private-card-content { height: 100%; padding: 22px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; overflow: auto; }
+.private-card-content img { width: 130px; height: 130px; object-fit: cover; border-radius: 8px; }
+.private-card-content h2 { font-size: clamp(1.1rem, 5vw, 1.6rem); margin: 0; color: var(--lime); overflow-wrap: anywhere; }
+.private-card-content p { font-size: .95rem; margin: 0; color: #edf0f7; }
+.private-card-content small { color: #c6d0dc; }
+.online-private-result { margin: auto; width: min(90vw, 520px); padding: 28px; border: 2px solid var(--lime); background: var(--comic-bg); color: white; }
+.online-private-result::backdrop { background: #000b; }
+.online-private-result p { font-size: 1.6rem; font-weight: 800; color: var(--lime); }
+@media(max-width:600px) { .online-counts { grid-template-columns: 1fr; } .online-room .panel { padding: 16px; } }

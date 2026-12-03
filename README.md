@@ -1,19 +1,19 @@
 # BoardGameWithLu
 
-PWA tiếng Việt hỗ trợ nhiều board game trên điện thoại. Luồng chính: **chọn game → chọn chế độ → chuẩn bị/tham gia**. Ma Sói và Kẻ gián điệp có chế độ quản trò trên một máy; Ma Sói nhiều người chơi vẫn là bản thử nghiệm.
+PWA tiếng Việt hỗ trợ nhiều board game trên điện thoại. Luồng chính: **chọn game → chọn chế độ → chuẩn bị/tham gia**. Ma Sói và Kẻ gián điệp đều có chế độ quản trò trên một máy và chế độ nhiều người chơi qua phòng online.
 
 ## Game và chế độ
 
 | Game | Chế độ quản trò | Chế độ nhiều người chơi |
 | --- | --- | --- |
-| Ma Sói | Chọn số người, cấu hình vai theo ba phe, ghi vai và dùng kỹ năng trong cùng lượt đêm đầu, điều hành đêm/ngày, biểu quyết, tính thắng và lưu ván trên máy | Giữ bản thử nghiệm có sẵn: phòng, vai, lượt, reconnect |
-| Kẻ gián điệp | Quay vai/từ/người đầu, mở thẻ riêng, điều hành gợi ý/vote, Kẻ Trắng đoán từ, điểm nhóm, kho từ và Gemini | Màn hình chờ tính năng; chưa tạo phòng hoặc chạy luật |
+| Ma Sói | Chọn số người, cấu hình vai theo ba phe, ghi vai và dùng kỹ năng trong cùng lượt đêm đầu, điều hành đêm/ngày, biểu quyết, tính thắng và lưu ván trên máy | Đủ bộ vai của chế độ quản trò, chia vai ngẫu nhiên, thẻ riêng, kỹ năng và phiếu trên máy người chơi, quản trò chốt lượt |
+| Kẻ gián điệp | Quay vai/từ/người đầu, mở thẻ riêng, điều hành gợi ý/vote, Kẻ Trắng đoán từ, điểm nhóm, kho từ và Gemini | Thẻ từ riêng, gợi ý theo lượt, gửi phiếu, quản trò chốt người bị loại, hoãn công bố vai và tính điểm theo luật nhóm |
 
 **Chế độ quản trò:** một người dùng ứng dụng, điều hành nhóm trực tiếp bằng lời. Ván Ma Sói lưu trong IndexedDB sau mỗi bước, có hoàn tác 20 bước gần nhất và mở lại đúng lượt trên cùng thiết bị; dùng được offline sau khi tải PWA. Không tạo phòng online hoặc yêu cầu bạn bè dùng điện thoại. Dữ liệu chỉ nằm trên thiết bị/trình duyệt hiện tại, nên xóa dữ liệu trình duyệt hoặc đổi máy sẽ mất ván.
 
-**Chế độ nhiều người chơi:** vẫn có quản trò; người chơi vào phòng trên máy riêng. Một số thông tin riêng và thông báo lượt hiển thị trên màn hình người chơi. Phạm vi tự động hóa và luật cần được chốt riêng cho từng game; hệ thống không tự thay quản trò.
+**Chế độ nhiều người chơi:** quản trò là người điều hành riêng. Tạo phòng rồi gửi link hoặc QR cho 4–20 người. Mọi người mở thẻ bằng chạm/kéo, gửi kỹ năng hoặc phiếu trên máy của mình. Quản trò theo dõi, nhập thay khi mất mạng và chốt từng lượt. Đồng hồ báo hết giờ, chờ quản trò quyết định chuyển bước. Sau ván, quản trò mở ván mới để nhận thêm người; người mới được điểm bằng mức thấp nhất nhóm.
 
-Danh mục nằm ở `shared/catalog.ts`; luật Ma Sói quản trò nằm ở `shared/games/werewolf-moderator.ts`, luật nhiều người chơi thử nghiệm nằm ở `shared/games/werewolf.ts`. Luật Gián điệp quản trò nằm ở `shared/games/spy-moderator.ts`; API vẫn từ chối tạo phòng Gián điệp nhiều người chơi. Link phòng cũ `/?room=...`, phiên cũ và dữ liệu IndexedDB v1 được giữ tương thích.
+Danh mục nằm ở `shared/catalog.ts`. `shared/online.ts` dùng lại luật trong `shared/games/werewolf-moderator.ts` và `shared/games/spy-moderator.ts`, đồng thời kiểm tra quyền, lượt, gửi trùng và lọc dữ liệu riêng theo người nhận. `shared/room-engine.ts` vẫn xử lý phòng cũ bằng `shared/games/werewolf.ts`. Link phòng cũ và dữ liệu IndexedDB được giữ tương thích. Component `FlipCard` được chuyển sang TypeScript từ mã người dùng cung cấp, hỗ trợ bàn phím, kéo ngang, giảm chuyển động và tự úp thẻ khi rời tab.
 
 ## Kẻ gián điệp: kho từ, Gemini và ghi gợi ý
 
@@ -123,11 +123,11 @@ Biểu quyết: quản trò nhập số phiếu cho mỗi người còn sống v
 
 Đồng hồ thảo luận có nút 2 phút, 3 phút hoặc thời gian tự chọn, tạm dừng và đặt lại. Âm báo phụ thuộc việc trình duyệt còn mở và cho phép phát âm thanh; điện thoại ở chế độ im lặng hoặc trình duyệt chạy nền có thể không phát chuông.
 
-## Luật Ma Sói nhiều người chơi thử nghiệm (chưa phải luật chính thức)
+## Phòng Ma Sói cũ trước giao thức 2
 
 Sói và biểu quyết chọn mục tiêu nhiều phiếu nhất. Hòa phiếu, phiếu trắng đứng đầu, không có lựa chọn: không loại ai. Phiếu chưa gửi khi quản trò chốt bị bỏ qua. Sói không chọn đồng đội. Tiên tri soi đúng một người mỗi đêm; kết quả chỉ người đó nhận. Nạn nhân ban đêm vẫn thực hiện vai đêm trước khi công bố sáng. Vai người chết giữ kín đến cuối ván.
 
-Dân thắng khi không còn Sói. Sói thắng khi số Sói sống bằng hoặc vượt số người làng sống. Chưa có Bảo vệ, Phù thủy, Thợ săn, cặp đôi, tự động quản trò, chat hoặc phó quản trò. Đây là bộ luật thử nghiệm hiện có trong `shared/games/werewolf.ts`, chờ thay đổi theo mô tả của chủ dự án.
+Dân thắng khi không còn Sói. Sói thắng khi số Sói sống bằng hoặc vượt số người làng sống. Phòng cũ dùng ba vai trong `shared/games/werewolf.ts` cho đến hết vòng đời phòng. Phòng mới dùng đầy đủ bộ vai và luật quản trò đã triển khai.
 
 ## Mất kết nối và khôi phục
 

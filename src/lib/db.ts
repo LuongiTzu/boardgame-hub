@@ -6,7 +6,7 @@ import type { ModeratorGame } from '../../shared/games/werewolf-moderator';
 export type Session = { protocol?: 1 | 2; code: string; playerId: string; token: string; recovery: string; name: string; savedAt: number; gameId?: GameId; mode?: PlayMode };
 export type HostDraft = { gameId: GameId; hostName: string; players: string[]; notes: string; updatedAt: number };
 export type LocalScore = { id: string; name: string; score: number };
-export type HistoryItem = { id: string; code: string; savedAt: number; winner: string; players: { name: string; role?: string }[] };
+export type HistoryItem = { id: string; code: string; gameId?: GameId; savedAt: number; winner: string; players: { name: string; role?: string }[] };
 class AppDB extends Dexie {
   sessions!: Table<Session, string>;
   pending!: Table<{ key: string; command: Command | OnlineCommand }, string>;
