@@ -179,6 +179,32 @@ Nguồn: [Pages](https://developers.cloudflare.com/pages/functions/pricing/), [D
 
 ## Kiểm tra sau deploy
 
+### Bàn test multiplayer trên màn hình điện thoại (local)
+
+Mỗi người ở một cửa sổ/phiên độc lập với cấu hình Pixel 7 (cảm ứng, viewport, user agent). Ma Sói thủ công mở **1 quản trò + 10 người chơi**; Ma Sói tự động mở **1 quản trò + 10 người chơi**, với **3 Sói thường, 1 Bảo vệ, 1 Tiên tri, 1 Thợ săn, 1 Phù thủy, 1 Thằng khờ, 1 Bán sói và 1 Dân làng**. Gián điệp mở 1 quản trò + 6 người chơi. Script tự mở server local nếu chưa chạy. Trên Windows tự dùng Edge đã cài; có thể chỉ định trình duyệt bằng `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`.
+
+**Chế độ thủ công tự tạo phòng, điền tên và cho mọi người vào sẵn**: Ma Sói gồm 1 quản trò + 10 người chơi; Gián điệp gồm 1 quản trò + 6 người chơi. Sau đó chuyển về quản trò để bạn tự chọn toàn bộ thiết lập, bộ vai, cặp từ và bắt đầu ván. Công cụ chỉ chuyển cửa sổ theo lượt, không gửi lựa chọn hay chốt lượt thay bạn. Bộ vai Gián điệp cho nhóm 6 người mặc định là **1 Gián điệp (kẻ giả mạo), 1 Kẻ Trắng (mũ trắng), 4 Dân thường**; chế độ tự động đặt và kiểm tra đúng bộ vai này, chế độ thủ công cho phép quản trò điều chỉnh.
+
+```powershell
+npm.cmd run test:multiplayer -- --grep spy
+npm.cmd run test:multiplayer -- --grep werewolf
+```
+
+Sau khi tạo phòng và cho đủ người vào, script chuyển về quản trò để bạn chọn thiết lập và bắt đầu. Đến lượt nhận thẻ, nói gợi ý, dùng kỹ năng, đoán từ hoặc bỏ phiếu, cửa sổ người tương ứng được đưa lên trước; bước chốt lượt chuyển về quản trò. Khi nhiều người cùng có quyền thao tác, bàn test lần lượt chọn người chưa gửi. Hãy úp thẻ hoặc đóng kết quả kỹ năng để chuyển tiếp. Gợi ý cần bấm **Lưu gợi ý** để chuyển về quản trò chốt người tiếp theo. Thao tác xác nhận vẫn do bạn quyết định. Kết thúc ván, có thể bấm ván mới để tiếp tục; **Ctrl+C** trong terminal để đóng bàn test. Đóng cửa sổ quản trò cũng kết thúc phiên chạy.
+
+Chạy tự động và quan sát từng thao tác trên giao diện:
+
+```powershell
+npm.cmd run test:multiplayer:auto -- --grep spy
+npm.cmd run test:multiplayer:auto -- --grep werewolf
+```
+
+Bỏ `-- --grep ...` để chạy lần lượt cả hai game ở chế độ tự động. Mặc định nghỉ 1,2 giây trước mỗi thao tác; đặt `$env:TABLE_DELAY_MS='2500'` để xem chậm hơn. Chế độ tự động dùng thông tin quản trò để chọn mục tiêu và kết thúc ván ngắn; Kẻ Trắng cố ý đoán sai để kiểm tra luồng tiếp tục. Đây là kịch bản kiểm tra giao diện, không phải bot chơi theo suy luận. Cấu hình này riêng với bộ test thường, không mở nhiều cửa sổ khi chạy `npm run test:e2e`.
+
+Chạy kiểm tra nhanh không mở cửa sổ: đặt `$env:TABLE_HEADLESS='1'` và `$env:TABLE_DELAY_MS='0'` trước lệnh tự động; xóa hai biến bằng `Remove-Item Env:TABLE_HEADLESS,Env:TABLE_DELAY_MS` khi muốn xem lại. Việc đưa cửa sổ lên trước phụ thuộc chính sách focus của Windows; mô phỏng điện thoại vẫn cần bổ sung kiểm tra trên thiết bị thật.
+
+### Kiểm tra bản đã triển khai
+
 1. Mở `/api/health`, phải nhận `ok: true`.
 2. Chọn Ma Sói → Chế độ nhiều người chơi → Tạo phòng, mời ít nhất 4 người bằng thiết bị/profile khác nhau.
 3. Chia vai; người chơi không thấy vai người khác, quản trò thấy đủ.

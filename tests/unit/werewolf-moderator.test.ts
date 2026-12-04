@@ -112,6 +112,16 @@ describe('Ma Sói một quản trò',()=>{
     g=nightAction(g,{kind:'save'});expect(g.wolfTarget).toBeUndefined();expect(g.used.save).toBe(true);
     expect(()=>nightAction(g,{kind:'save'})).toThrow('Không thể dùng');
   });
+  it('consumes the rescue potion even without a bite and creates no phantom victim',()=>{
+    const game=skipTo(assignAll(setup()),'witch');
+    expect(game.wolfTarget).toBeUndefined();
+    const used=nightAction(game,{kind:'save'});
+    expect(used.used.save).toBe(true);
+    expect(used.effects?.at(-1)?.targets).toEqual([]);
+    expect(used.effects?.at(-1)?.title).toBe('ĐÃ DÙNG BÌNH CỨU');
+    expect(()=>nightAction(used,{kind:'save'})).toThrow('Không thể dùng bình cứu');
+    expect(game.used.save).toBe(false);
+  });
   it('treats hanging as the moderator-confirmed result and fool as priority winner',()=>{
     let g=assignAll(setup(11));g.stage='day';g=beginVote(g);
     const fool=g.players.find(p=>p.role==='fool')!;

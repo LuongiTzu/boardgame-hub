@@ -25,8 +25,9 @@ export type OnlineView = {
   paused: boolean; pauseReason?: string; remainingMs: number; deadline: number | null; serverTime: number;
   players: (OnlinePlayer & { online: boolean; role?: string; word?: string; seen: boolean })[];
   me: OnlinePlayer; secret?: { title: string; detail: string; image: string; role?: wolf.MRole };
+  nightAllies?: { wolves: Pick<OnlinePlayer,'id'|'name'|'alive'>[]; lover?: Pick<OnlinePlayer,'id'|'name'|'alive'> };
   phaseLabel: string; round: number; winner?: string; recap?: string;
-  task?: { label: string; count: number; targets: string[]; kinds?: string[]; hint?: string; effectRole?: wolf.MRole; saveTarget?: string };
+  task?: { label: string; count: number; targets: string[]; kinds?: string[]; hint?: string; effectRole?: wolf.MRole };
   choice?: Choice; choices?: Record<string, Choice>; actors?: string[]; messages: string[];
   hostWolf?: wolf.ModeratorGame; hostSpy?: spy.SpyGame;
   speaker?: string; clueNotes?: spy.SpyGame['clueNotes']; quota: number; log: string[]; announcements: string[];
@@ -124,10 +125,9 @@ export function onlineTask(game: Pick<OnlineGame, 'players' | 'phase' | 'wolf' |
     seer: 'SOI', detective: 'SO SÁNH', cupid: 'GHÉP ĐÔI', bounty: 'ĐÁNH DẤU', arsonist: 'TẨM DẦU',
     shaman: 'PHONG ẤN', nightmare: 'KHÓA KỸ NĂNG', elderWolf: 'YỂM BÙA', graveWolf: 'XEM VAI', medium: 'GỌI HỒN' };
   return { label: labels[role] ?? wolf.roleLabel[role], targets, effectRole: role,
-    saveTarget: role === 'witch' ? state.wolfTarget : undefined,
-    hint: role === 'witch' ? state.wolfTarget ? `Sói chọn cắn ${state.players.find(p => p.id === state.wolfTarget)?.name}.` : 'Đêm này chưa có mục tiêu bị Sói cắn.' : undefined,
+    hint: role === 'witch' ? 'Bình cứu cứu người bị Sói cắn trong đêm này, nếu có. Xác nhận dùng sẽ mất bình dù không cứu được ai. Danh tính người bị cắn được giữ kín.' : undefined,
     count: role === 'cupid' || role === 'detective' ? 2 : role === 'bounty' ? state.players.length <= 8 ? 2 : state.players.length <= 14 ? 3 : 4 : 1,
-    kinds: role === 'witch' ? [...(!state.used.save && state.wolfTarget ? ['save'] : []), ...(!state.used.poison ? ['poison'] : [])] : undefined };
+    kinds: role === 'witch' ? [...(!state.used.save ? ['save'] : []), ...(!state.used.poison ? ['poison'] : [])] : undefined };
 }
 function tally(game: OnlineGame) {
   const votes: Record<string, number> = {};
@@ -203,7 +203,13 @@ export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: 
     case 'action': {
       const id = actor.host ? cmd.actorId : actor.id;
       requireThat(typeof id === 'string', 'Chọn người thực hiện.');
+      const advanceSingle = game.phase === 'night' && !!game.wolf &&
+        wolf.slotRole(game.wolf) !== 'wolf' && nightActors(game).length === 1;
       submitChoice(game, id, { targets: cmd.targets ?? [], kind: cmd.kind });
+      if (advanceSingle) {
+        game.wolf = wolf.nextSlot(game.wolf!);
+        move(game);
+      }
       break;
     }
     case 'clue': {
@@ -314,11 +320,14 @@ export function onlineView(game: OnlineGame, id: string, online: Set<string>): O
   const phaseLabels: Record<string, string> = { lobby: 'Phòng chờ', deal: 'Nhận thẻ riêng', night: 'Đêm · Cả làng ngủ', day: 'Trời sáng · Thảo luận',
     clues: 'Vòng gợi ý', discussion: 'Thảo luận', vote: 'Biểu quyết', reveal: 'Công bố người bị loại', 'white-guess': 'Kẻ Trắng đoán từ', ended: 'Kết thúc ván' };
   let secret: OnlineView['secret'];
+  let nightAllies:OnlineView['nightAllies'];
   if (player?.role) {
-    const allies = state!.players.filter(p => p.id !== id && wolf.faction(state!, p) === 'wolf');
-    const lover = state!.lovers?.includes(id) ? state!.players.find(p => p.id === state!.lovers!.find(other => other !== id)) : undefined;
+    const atNight=game.phase==='night';
+    const allies = atNight&&wolf.faction(state!,player)==='wolf' ? state!.players.filter(p => p.id !== id && wolf.faction(state!, p) === 'wolf') : [];
+    const lover = atNight&&state!.lovers?.includes(id) ? state!.players.find(p => p.id === state!.lovers!.find(other => other !== id)) : undefined;
+    if(atNight&&!me.host)nightAllies={wolves:allies.map(p=>({id:p.id,name:p.name,alive:p.alive})),lover:lover?{id:lover.id,name:lover.name,alive:lover.alive}:undefined};
     secret = { title: wolf.roleLabel[player.role], image: `/art/roles/${player.role}.webp`, role: player.role,
-      detail: [wolf.faction(state!, player) === 'wolf' ? `Phe Sói. Đồng đội: ${allies.map(p => p.name).join(', ') || 'chưa có'}.` : '',
+      detail: [wolf.faction(state!, player) === 'wolf' ? atNight?`Phe Sói. Đồng đội: ${allies.map(p => p.name).join(', ') || 'chưa có'}.`:'Phe Sói. Đồng đội hiển thị vào ban đêm.' : '',
         player.role === 'halfWolf' ? (player.converted ? 'Bạn đã trở thành Sói.' : 'Bạn chưa hóa Sói.') : '',
         state!.blocked === id && game.phase === 'night' ? 'Kỹ năng của bạn bị khóa trong đêm này.' : '',
         lover ? `Cặp đôi của bạn: ${lover.name}.` : ''].filter(Boolean).join(' ') };
@@ -343,7 +352,7 @@ export function onlineView(game: OnlineGame, id: string, online: Set<string>): O
   }
   return { protocol: 2, gameId: game.gameId, code: game.code, phase: game.phase, phaseId: game.phaseId, version: game.version,
     paused: game.paused, pauseReason: game.pauseReason, remainingMs: game.remainingMs, deadline: game.deadline, serverTime: Date.now(),
-    me, players, secret, task, choice: game.choices[id], messages: game.messages[id] ?? [],
+    me, players, secret, nightAllies, task, choice: game.choices[id], messages: game.messages[id] ?? [],
     phaseLabel: game.phase === 'night' && me.host && role ? `Đêm · ${wolf.roleLabel[role]}` : phaseLabels[game.phase] ?? game.phase,
     round: state?.day ?? game.spy?.clueRound ?? 0, winner: game.winner,
     recap: game.phase === 'ended' ? state ? summarizeModeratorGame(state) : spy.spyRecap(game.spy!) : undefined,

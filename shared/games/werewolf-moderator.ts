@@ -160,7 +160,7 @@ export function nightAction(g:ModeratorGame,input:{targets?:string[];kind?:strin
       n.hunterTarget = ids[0];
       break;
     case 'witch':{
-      if(input.kind==='save'){if(n.used.save||!n.wolfTarget)throw Error('Không thể dùng bình cứu.');n.used.save=true;n.wolfTarget=undefined;}
+      if(input.kind==='save'){if(n.used.save)throw Error('Không thể dùng bình cứu.');n.used.save=true;n.wolfTarget=undefined;}
       else if(input.kind==='poison'){if(n.used.poison)throw Error('Đã dùng bình độc.');need(1);n.used.poison=true;if(n.firstNightCombined&&n.day===1)n.actions.firstNightPoison=ids[0];else kill(n,ids[0],'other');}
       else throw Error('Chọn bình cứu hoặc bình độc.');break;
     }
@@ -185,7 +185,7 @@ function actionEffect(g: ModeratorGame, role: MRole, ids: string[], kind?: strin
   if(role==='seer')effect(g,'seer',ids,faction(g,player(g,ids[0]),true)==='wolf'?'Đây là Sói':'Đây không phải Sói',{role,hold:true});
   else if(role==='detective')effect(g,'compare',ids,faction(g,player(g,ids[0]),true)===faction(g,player(g,ids[1]),true)?'CÙNG PHE':'KHÁC PHE',{role,hold:true});
   else if(role==='graveWolf'||role==='medium')effect(g,'reveal',ids,roleLabel[player(g,ids[0]).role!],{role,revealedRole:player(g,ids[0]).role,hold:true});
-  else if(role==='witch')effect(g,kind==='save'?'save':'poison',kind==='save'?[bitten!]:ids,kind==='save'?'ĐƯỢC CỨU':'TRÚNG ĐỘC',{role});
+  else if(role==='witch')effect(g,kind==='save'?'save':'poison',kind==='save'?(bitten?[bitten]:[]):ids,kind==='save'?(bitten?'ĐƯỢC CỨU':'ĐÃ DÙNG BÌNH CỨU'):'TRÚNG ĐỘC',{role});
   else {
     const entry=simple[role]!;
     effect(g,entry[0],ids,entry[1],{role,detail:role==='wolf'?'Chờ kết quả cuối đêm':role==='hunter'?'Chỉ kéo theo khi Thợ săn bị giết':role==='arsonist'?`${g.players.filter(p=>p.alive&&g.oiled.includes(p.id)).length}/${g.players.filter(p=>p.alive).length} người sống đã bị tẩm dầu`:undefined});
