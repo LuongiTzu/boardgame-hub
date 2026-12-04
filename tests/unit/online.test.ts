@@ -140,7 +140,7 @@ describe('multiplayer house rules and private projections', () => {
     game = command(game, 'host', { type: 'resume' });
     expect(game.phaseId).toBe(phaseId); expect(game.paused).toBe(false);
   });
-  it('keeps first elimination hidden for seven players, delays White guess, and scores only once', () => {
+  it('lets the first eliminated White guess immediately, protects the answer, and scores only once', () => {
     const setup = { ...defaultSpySetup(), scoring: true, count: 7, counts: suggestSpyCounts(7), wordMode: 'custom' as const, civilianWord: 'Mèo', spyWord: 'Hổ' };
     let game = command(room('spy'), 'host', { type: 'start', spySetup: setup });
     const white = game.spy!.players.find(p => p.role === 'white')!.id;
@@ -152,15 +152,15 @@ describe('multiplayer house rules and private projections', () => {
     while (game.phase === 'clues') game = command(game, 'host', { type: 'next' });
     game = command(game, 'host', { type: 'next' });
     game = command(game, 'host', { type: 'next', targets: [white] });
-    expect(game.phase).toBe('clues');
-    expect(onlineView(game, spyPlayer, new Set()).players.find(p => p.id === white)?.role).toBeUndefined();
-    expect(game.spy!.players.find(p => p.id === white)?.alive).toBe(false);
-    while (game.phase === 'clues') game = command(game, 'host', { type: 'next' });
-    game = command(game, 'host', { type: 'next' });
-    expect(onlineView(game, spyPlayer, new Set()).quota).toBe(3);
-    game = command(game, 'host', { type: 'next', targets: game.spy!.players.filter(p => p.alive).slice(0, 3).map(p => p.id) });
-    game = command(game, 'host', { type: 'next' });
     expect(game.phase).toBe('white-guess');
+    expect(onlineView(game, spyPlayer, new Set()).players.find(p => p.id === white)?.role).toBe('Kẻ Trắng');
+    expect(JSON.stringify(onlineView(game, white, new Set()))).not.toContain('Mèo');
+    expect(onlineView(game, white, new Set()).speaker).toBe(white);
+    expect(game.spy!.players.find(p => p.id === white)?.alive).toBe(false);
+    const missed=command(game,white,{type:'guess',text:'Sai'});
+    expect(missed.phase).toBe('clues');expect(missed.spy!.voteRound).toBe(2);
+    expect(onlineView(missed,spyPlayer,new Set()).quota).toBe(3);
+    expect(()=>command(missed,white,{type:'guess',text:'Mèo'})).toThrow('lượt đoán');
     expect(() => command(game, spyPlayer, { type: 'guess', text: 'Mèo' })).toThrow('lượt đoán');
     game = command(game, white, { type: 'guess', text: 'Mèo' });
     expect(game.phase).toBe('ended'); expect(game.players.find(p => p.id === white)?.score).toBe(5);

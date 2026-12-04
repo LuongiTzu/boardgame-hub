@@ -102,7 +102,7 @@ export function SpyModerator() {
     {error&&<p className="notice" role="alert">{error}</p>}
     {!session?<p>Đang mở dữ liệu…</p>:!game?<SpySetup setup={session.setup} roster={session.roster}
       onChange={setup=>commit({...current.current!,setup})} onRoster={roster=>commit({...current.current!,roster})} onAdd={add}
-      onStart={()=>{try{const old=current.current!;commit({...old,game:createSpyGame(old.setup,old.roster),undo:[]});}catch(cause){setError(cause instanceof Error?cause.message:'Chưa bắt đầu được ván.');}}}/>:<>
+      onStart={prepared=>{try{const old=current.current!,setup=prepared??old.setup;commit({...old,setup,game:createSpyGame(setup,old.roster),undo:[]});}catch(cause){setError(cause instanceof Error?cause.message:'Chưa bắt đầu được ván.');}}}/>:<>
       {draw&&<DrawAnimation label={draw} options={draw.includes('vai')?Object.values(spyRoleLabel):draw.includes('từ')?['Cặp từ 01','Cặp từ 02','Cặp từ 03','Cặp từ 04']:active.filter(p=>game.clueRound>1||game.setup.allowWhiteFirst||p.role!=='white').map(p=>p.name)}/>}
       <fieldset className="spy-play" disabled={!!draw}>
         {game.phase==='draw-roles'&&<section className="spy-section"><p>{game.players.length} người · {game.setup.counts.civilian} Dân · {game.setup.counts.spy} Gián điệp · {game.setup.counts.white} Trắng.</p><p className="small-note">{previewNames}</p><Button onClick={()=>spin('Chia vai ngẫu nhiên',drawSpyRoles)}><Shuffle size={18}/>Quay chia vai</Button></section>}
@@ -133,6 +133,7 @@ export function SpyModerator() {
             <div className="spy-player-grid">{active.map(p=><button type="button" key={p.id} aria-pressed={selected.includes(p.id)} onClick={()=>setSelected(ids=>ids.includes(p.id)?ids.filter(id=>id!==p.id):spyVoteQuota(game)===1?[p.id]:ids.length<spyVoteQuota(game)?[...ids,p.id]:ids)}>{p.name}</button>)}</div>
             <p>Đã chọn {selected.length}/{spyVoteQuota(game)} người.</p><Button disabled={selected.length!==spyVoteQuota(game)} onClick={()=>action(g=>commitSpyVote(g,selected))}>Chốt loại {spyVoteQuota(game)} người{game.players.length>5&&game.voteRound===1?' · Giấu vai':''}</Button>
             <p className="small-note">Hòa phiếu: dùng đồng hồ biện hộ rồi bỏ phiếu lại giữa những người hòa. Nếu vẫn hòa, không loại ai và thêm một vòng gợi ý.</p>
+            {game.players.length>5&&game.voteRound===1&&<p className="small-note">Nếu người bị loại là Kẻ Trắng, công bố vai và cho đoán từ ngay. Các vai khác vẫn được giữ kín.</p>}
             <Button variant="secondary" onClick={()=>action(tieSpyVote)}>Vẫn hòa · Thêm vòng gợi ý</Button>
           </section>}
         </>}

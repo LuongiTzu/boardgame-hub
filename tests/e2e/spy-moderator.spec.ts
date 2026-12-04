@@ -98,7 +98,7 @@ test('four-player moderator game opens private cards, requires two clue rounds a
   await context.setOffline(false);
 });
 
-test('seven players defer a hidden White guess, remove its turns, and preserve joiner scores and private state across reload',async({page})=>{
+test('seven players let White guess immediately, resume after a miss, and preserve joiner scores across reload',async({page})=>{
   await page.setViewportSize({width:320,height:720});await page.emulateMedia({reducedMotion:'reduce'});await openSpy(page);
   const setup={...defaultSpySetup(),count:7,counts:suggestSpyCounts(7),scoring:true,wordMode:'custom' as const};
   const roster=Array.from({length:7},(_,i)=>({id:`p${i}`,name:`Người ${i+1}`,score:10+i,active:true}));
@@ -108,6 +108,12 @@ test('seven players defer a hidden White guess, remove its turns, and preserve j
   await seed(page,{version:1,setup,roster,game,results:[],undo:[]});
   const white=game.players.find(p=>p.role==='white')!,spies=game.players.filter(p=>p.role==='spy'),civilian=game.players.find(p=>p.role==='civilian')!;
   await page.locator('.spy-player-grid').getByRole('button',{name:white.name,exact:true}).click();await page.getByRole('button',{name:'Chốt loại 1 người · Giấu vai'}).click();
+  await expect(page.getByRole('heading',{name:`${white.name} · Kẻ Trắng`,exact:true})).toBeVisible();
+  await expect(page.getByText('Phở',{exact:true})).toHaveCount(0);
+  await expect(page.getByText('Đã lưu trên thiết bị',{exact:true})).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading',{name:`${white.name} · Kẻ Trắng`,exact:true})).toBeVisible();
+  await page.getByLabel('Đáp án người chơi').fill('Sai');await page.getByRole('button',{name:'Chốt đáp án',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Lượt nói gợi ý'})).toBeVisible();
   await expect(page.locator('.spy-speaking-order')).not.toContainText(white.name);
   await expect(page.locator('.spy-private-notes')).toHaveCount(0);
@@ -123,10 +129,10 @@ test('seven players defer a hidden White guess, remove its turns, and preserve j
   await expect(page.locator('.spy-revealed')).toContainText(white.name);await expect(page.locator('.spy-revealed')).toContainText('Kẻ Trắng');
   await expect(page.getByText('Phở',{exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Đã công bố · Tiếp tục'}).click();
-  await expect(page.getByRole('heading',{name:`${white.name} · Kẻ Trắng`,exact:true})).toBeVisible();
-  await page.getByLabel('Đáp án người chơi').fill('PHỞ');await page.getByRole('button',{name:'Chốt đáp án',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Phe Kẻ Trắng thắng',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Kẻ Trắng đoán từ',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('heading',{name:'Phe Dân thường thắng',exact:true})).toBeVisible();
   await expect(page.getByText('Đã lưu trên thiết bị',{exact:true})).toBeVisible();
-  const ended=await readSession(page);expect(ended.roster.find(p=>p.id===white.id)?.score).toBe(roster.find(p=>p.id===white.id)!.score+5);
+  const ended=await readSession(page);expect(ended.roster.find(p=>p.id===white.id)?.score).toBe(roster.find(p=>p.id===white.id)!.score);
+  expect(ended.game!.whiteGuesses).toHaveLength(1);
   expect(ended.roster.find(p=>p.name==='Bạn mới')?.score).toBe(10);
 });

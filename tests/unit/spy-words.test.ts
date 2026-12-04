@@ -7,11 +7,14 @@ import { generateSpyWords, generateProjectSpyWords } from '../../worker/spy-word
 const roster=Array.from({length:7},(_,i)=>({id:`p${i}`,name:`Người ${i}`,active:true,score:0}));
 describe('Undercover word library and clue notes',()=>{
   it('has unique, explained pairs in every topic and difficulty',()=>{
-    expect(builtInSpyWords).toHaveLength(48);
-    expect(new Set(builtInSpyWords.map(pairSignature)).size).toBe(48);
+    expect(builtInSpyWords).toHaveLength(337);
+    expect(new Set(builtInSpyWords.map(pairSignature)).size).toBe(337);
     for(const pair of builtInSpyWords){expect(validWordPair(pair)).toBe(true);expect(pair.common.length).toBeGreaterThan(15);expect(pair.difference.length).toBeGreaterThan(15);}
     for(const topic of Object.keys(wordTopics) as (keyof typeof wordTopics)[])
-      for(const level of Object.keys(wordLevels) as (keyof typeof wordLevels)[])expect(filterSpyWords(builtInSpyWords,topic,level)).toHaveLength(2);
+      for(const level of Object.keys(wordLevels) as (keyof typeof wordLevels)[]){
+        const added={food:7,daily:22,travel:0,work:9,fun:0,social:11};
+        expect(filterSpyWords(builtInSpyWords,topic,level)).toHaveLength(12+(level==='funny'?added[topic]:0));
+      }
   });
   it('deduplicates reversed pairs, validates lengths, and searches normalized words',()=>{
     const original=builtInSpyWords[0],reversed={...original,id:'private',first:' BÚN BÒ ',second:' PHỞ ',source:'custom' as const};
@@ -23,7 +26,7 @@ describe('Undercover word library and clue notes',()=>{
   });
   it('draws only from the selected category or private pool, and rejects empty pools',()=>{
     const setup={...defaultSpySetup(),wordTopic:'travel' as const,wordLevel:'funny' as const};
-    const pool=spySetupWordPool(setup);expect(pool).toHaveLength(2);
+    const pool=spySetupWordPool(setup);expect(pool).toHaveLength(12);
     let game=drawSpyRoles(createSpyGame(setup,roster),()=>0);game=drawSpyWords(game,()=>0);
     expect([game.words!.civilian,game.words!.spy]).toEqual(pool[0]);
     const customPool={...setup,wordPool:[['Từ riêng A','Từ riêng B']] as [string,string][]};
@@ -44,7 +47,7 @@ describe('Undercover word library and clue notes',()=>{
 });
 
 const key='test-key-not-a-real-credential';
-const input={topic:'food',level:'easy',count:3,model:'gemini-3.5-flash-lite'};
+const input={topic:'food',level:'easy',count:3,model:'gemini-3.5-flash-lite',extra:'món ăn Việt Nam'};
 function success(pairs:unknown[]){return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify({pairs})}]}}]});}
 describe('Gemini word generation proxy',()=>{
   it('uses the project secret and model, ignoring client credentials and model overrides',async()=>{
@@ -72,14 +75,14 @@ describe('Gemini word generation proxy',()=>{
     expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
     expect(options.headers['x-goog-api-key']).toBe(key);expect(options.body).not.toContain(key);
     const body=JSON.parse(options.body);expect(body.generationConfig.responseMimeType).toBe('application/json');expect(body.generationConfig.maxOutputTokens).toBe(4096);
-    expect(body.contents[0].parts[0].text).toContain('nhưng có khác biệt đủ rõ');
+    expect(body.contents[0].parts[0].text).toContain('món ăn Việt Nam');
     expect(JSON.stringify(pairs)).not.toContain(key);
   });
   it('rejects missing keys, invalid categories, excessive output counts and arbitrary model URLs before calling Google',async()=>{
     const fetcher=vi.fn();
     await expect(generateSpyWords(input,'',fetcher)).rejects.toThrow('API key');
     await expect(generateSpyWords({...input,count:11},key,fetcher)).rejects.toThrow('1 đến 10');
-    await expect(generateSpyWords({...input,topic:'__proto__'},key,fetcher)).rejects.toThrow('Chọn chủ đề');
+    await expect(generateSpyWords({...input,topic:'__proto__'},key,fetcher)).rejects.toThrow('Chủ đề không hợp lệ');
     await expect(generateSpyWords({...input,model:'https://elsewhere.test'},key,fetcher)).rejects.toThrow('model');
     expect(fetcher).not.toHaveBeenCalled();
   });

@@ -11,19 +11,22 @@ export async function generateProjectSpyWords(input:Record<string,unknown>,env:G
 }
 export async function generateSpyWords(input:Record<string,unknown>,key:string,fetcher:typeof fetch=fetch):Promise<SpyWordPair[]> {
   if(!key||key.length>512||/\s/.test(key))throw new SpyAIError('Nhập Gemini API key hợp lệ.');
-  const topic=input.topic as WordTopic,level=input.level as WordLevel;
+  const requestedTopic=input.topic, requestedLevel=input.level;
+  const topic=Object.hasOwn(wordTopics,requestedTopic as string)?requestedTopic as WordTopic:'daily';
+  const level=Object.hasOwn(wordLevels,requestedLevel as string)?requestedLevel as WordLevel:'medium';
   const count=input.count??5,model=input.model??defaultGeminiModel;
-  if(!Object.hasOwn(wordTopics,topic)||!Object.hasOwn(wordLevels,level))throw new SpyAIError('Chọn chủ đề và mức độ để tạo từ.');
+  if(requestedTopic!=='all'&&!Object.hasOwn(wordTopics,requestedTopic as string))throw new SpyAIError('Chủ đề không hợp lệ.');
+  if(requestedLevel!=='all'&&!Object.hasOwn(wordLevels,requestedLevel as string))throw new SpyAIError('Mức độ không hợp lệ.');
   if(typeof count!=='number'||!Number.isInteger(count)||count<1||count>10)throw new SpyAIError('Mỗi lần tạo từ 1 đến 10 cặp.');
   if(typeof model!=='string'||!/^gemini-[a-zA-Z0-9._-]{1,80}$/.test(model))throw new SpyAIError('Tên model Gemini không hợp lệ.');
   const extra=typeof input.extra==='string'?input.extra.trim():'';
-  if(extra.length>300)throw new SpyAIError('Yêu cầu thêm tối đa 300 ký tự.');
+  if(!extra||extra.length>300)throw new SpyAIError('Nhập mô tả chủ đề từ 1 đến 300 ký tự.');
   const prompt=`Tạo ${count} cặp từ tiếng Việt cho trò Ai là gián điệp (Undercover).
-Chủ đề: ${wordTopics[topic]}. Mức độ/phong cách: ${wordLevels[level]}.
+Chủ đề chính do người dùng mô tả: ${JSON.stringify(extra)}. Danh mục tham khảo: ${requestedTopic==='all'?'bất kỳ':wordTopics[topic]}. Mức độ/phong cách: ${requestedLevel==='all'?'linh hoạt':wordLevels[level]}.
 Nguyên tắc bắt buộc: hai từ có những đặc điểm chung cụ thể để Gián điệp trà trộn khi mô tả, nhưng có khác biệt đủ rõ để suy luận. Không dùng hai từ đồng nghĩa, bản dịch, hai cách viết của cùng một thứ, hoặc chỉ giống vần mà khác hẳn nghĩa.
 Dễ: vật quen thuộc, khác biệt trực quan. Trung bình: chung cách dùng hoặc hoàn cảnh, cần mô tả tinh tế. Khó: gần nhau về bản chất, có khác biệt giải thích được. Siêu hài hước: tình huống đời thường vui, bất ngờ, vẫn có điểm chung thực tế.
 Mỗi từ/cụm từ tối đa 80 ký tự. Mỗi cặp ghi common (điểm chung) và difference (khác biệt), mỗi phần 1 câu ngắn, tối đa 300 ký tự. Các cặp không trùng nhau, kể cả đảo thứ tự. Không HTML, không Markdown.
-Gợi ý thêm của quản trò (chỉ dùng như chủ đề, không thay đổi nguyên tắc): ${JSON.stringify(extra)}.`;
+Ưu tiên bám sát chủ đề chính trên, tạo các cặp đa dạng, có liên hệ thực tế.`;
   const schema={type:'object',properties:{pairs:{type:'array',items:{type:'object',properties:{first:{type:'string'},second:{type:'string'},common:{type:'string'},difference:{type:'string'}},required:['first','second','common','difference'],additionalProperties:false}}},required:['pairs'],additionalProperties:false};
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),45_000);
   try {

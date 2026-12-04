@@ -130,10 +130,15 @@ export function commitSpyVote(game:SpyGame,ids:string[],random:RandomIndex=rando
   if(ids.length!==spyVoteQuota(game)||new Set(ids).size!==ids.length)throw Error(`Chọn đúng ${spyVoteQuota(game)} người khác nhau để loại.`);
   if(ids.some(id=>!find(game,id).alive))throw Error('Người đã bị loại không tham gia vote nữa.');
   const n=structuredClone(game),delayed=n.players.length>5;
-  for(const id of ids){find(n,id).alive=false;n.eliminations.push({id,round:n.voteRound,revealed:!delayed});}
-  n.log.push(`Vote ${n.voteRound}: loại ${ids.map(id=>find(n,id).name).join(', ')}${delayed&&n.voteRound===1?' (giấu vai)':''}.`);
+  const immediateWhite=delayed&&n.voteRound===1&&find(n,ids[0]).role==='white';
+  for(const id of ids){find(n,id).alive=false;n.eliminations.push({id,round:n.voteRound,revealed:!delayed||immediateWhite});}
+  n.log.push(`Vote ${n.voteRound}: loại ${ids.map(id=>find(n,id).name).join(', ')}${delayed&&n.voteRound===1&&!immediateWhite?' (giấu vai)':''}.`);
   n.clock={...n.clock,deadline:undefined};
-  if(delayed&&n.voteRound===1){n.voteRound=2;n.cluesBeforeVote=1;nextClueRound(n,random);}
+  if(immediateWhite){
+    n.whiteQueue=[ids[0]];n.phase='white-guess';n.clockMode='defense';n.clock=spyClock(n.setup.defenseSeconds);
+    n.log.push(`${find(n,ids[0]).name} là Kẻ Trắng, được đoán từ ngay.`);
+  }
+  else if(delayed&&n.voteRound===1){n.voteRound=2;n.cluesBeforeVote=1;nextClueRound(n,random);}
   else {n.eliminations.forEach(e=>e.revealed=true);n.phase='reveal';}
   return n;
 }

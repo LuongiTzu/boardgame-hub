@@ -71,25 +71,32 @@ describe('Undercover moderator game',()=>{
     g=continueSpyReveal(commitSpyVote(toVote(g),[civilians[1]]));
     expect(g.phase).toBe('ended');expect(g.result?.winner).toBe('infiltrators');
   });
-  it('over five players hide the first eliminated White and defer the guess until both votes finish',()=>{
-    let g=toVote(ready(7));const white=roleIds(g,'white')[0],spies=roleIds(g,'spy'),civilian=roleIds(g,'civilian')[0];
+  it.each([6,7,16,20])('%i players let the first eliminated White guess immediately and win',count=>{
+    let g=toVote(ready(count));const white=roleIds(g,'white')[0];
     g=commitSpyVote(g,[white],first);
-    expect(g.phase).toBe('clues');expect(g.clueRound).toBe(2);expect(g.order).not.toContain(white);
-    expect(g.eliminations).toEqual([{id:white,round:1,revealed:false}]);expect(g.whiteQueue).toEqual([]);expect(g.result).toBeUndefined();
-    expect(()=>guessSpyWhite(g,'Cà phê')).toThrow('bước hiện tại');
-    g=toVote(g);expect(spyVoteQuota(g)).toBe(3);
-    expect(()=>commitSpyVote(g,[white,...spies])).toThrow('đã bị loại');
-    expect(()=>commitSpyVote(g,spies)).toThrow('đúng 3');
-    g=commitSpyVote(g,[...spies,civilian]);expect(g.phase).toBe('reveal');
-    expect(g.eliminations).toHaveLength(4);expect(g.eliminations.every(e=>e.revealed)).toBe(true);
-    g=continueSpyReveal(g);expect(g.phase).toBe('white-guess');expect(g.whiteQueue).toEqual([white]);
+    expect(g.phase).toBe('white-guess');expect(g.voteRound).toBe(1);
+    expect(g.eliminations).toEqual([{id:white,round:1,revealed:true}]);expect(g.whiteQueue).toEqual([white]);expect(g.result).toBeUndefined();
+    expect(g.clockMode).toBe('defense');expect(g.clock.remaining).toBe(g.setup.defenseSeconds*1000);
     g=guessSpyWhite(g,'  CÀ   PHÊ  ');expect(g.result?.winner).toBe('white');
     expect(g.result?.awards.find(p=>p.id===white)?.points).toBe(5);
     expect(()=>guessSpyWhite(g,'Cà phê')).toThrow('bước hiện tại');
   });
+  it.each(['Sai',''])('resumes vote two after the first White guess %j and never gives that White another turn',answer=>{
+    let g=toVote(ready(7));const white=roleIds(g,'white')[0],spies=roleIds(g,'spy'),civilian=roleIds(g,'civilian')[0];
+    g=guessSpyWhite(commitSpyVote(g,[white],first),answer,first);
+    expect(g.phase).toBe('clues');expect(g.voteRound).toBe(2);expect(g.clueRound).toBe(2);
+    expect(g.order).not.toContain(white);expect(g.whiteQueue).toEqual([]);expect(g.result).toBeUndefined();
+    expect(g.log.join(' ')).not.toContain('Cà phê');
+    g=toVote(g);expect(spyVoteQuota(g)).toBe(3);
+    expect(()=>commitSpyVote(g,[white,...spies])).toThrow('đã bị loại');
+    expect(()=>commitSpyVote(g,spies)).toThrow('đúng 3');
+    g=continueSpyReveal(commitSpyVote(g,[...spies,civilian]));
+    expect(g.result?.winner).toBe('civilian');expect(g.whiteGuesses).toHaveLength(1);
+  });
   it('does not end early on faction parity, and uses the original spy plus White quota',()=>{
     let g=toVote(ready(6));const civilians=roleIds(g,'civilian');
     g=commitSpyVote(g,[civilians[0]],first);expect(g.phase).toBe('clues');
+    expect(g.eliminations[0].revealed).toBe(false);
     g=commitSpyVote(toVote(g),[civilians[1],civilians[2]]);
     g=continueSpyReveal(g);expect(g.result?.winner).toBe('infiltrators');
     const spies=g.players.filter(p=>p.role==='spy');
@@ -117,9 +124,10 @@ describe('Undercover moderator game',()=>{
   it('gives each eliminated White one turn to guess, without revealing the answer after a wrong guess',()=>{
     let g=toVote(ready(16));const whites=roleIds(g,'white'),spies=roleIds(g,'spy');
     g=commitSpyVote(g,[whites[0]],first);
+    expect(g.whiteQueue).toEqual([whites[0]]);
+    g=guessSpyWhite(g,'Sai',first);expect(g.phase).toBe('clues');
     g=continueSpyReveal(commitSpyVote(toVote(g),[whites[1],...spies,roleIds(g,'civilian')[0]]));
-    expect(g.whiteQueue).toEqual(whites);
-    g=guessSpyWhite(g,'Sai');expect(g.phase).toBe('white-guess');expect(g.whiteQueue).toEqual([whites[1]]);
+    expect(g.phase).toBe('white-guess');expect(g.whiteQueue).toEqual([whites[1]]);
     expect(g.log.at(-1)).not.toContain('Cà phê');
     g=guessSpyWhite(g,'');expect(g.result?.winner).toBe('civilian');expect(g.whiteGuesses).toHaveLength(2);
   });

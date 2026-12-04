@@ -33,6 +33,11 @@ export function OnlineSetup({ room, blocked, send }: { room: OnlineView; blocked
     ? validateSetup(participants.map(player => player.name), counts)
     : validateSpySetup({ ...setup, count }, participants.map(player => ({ ...player, active: true, score: player.score ?? 0 })));
   const warnings = room.gameId === 'werewolf' && count >= 4 ? balanceWarnings(count, counts) : [];
+  const startRound = (prepared = setup) => {
+    const wordPool: [string, string][] | undefined = prepared.wordMode === 'random' && prepared.wordPreview
+      ? [[prepared.wordPreview.civilian, prepared.wordPreview.spy]] : undefined;
+    void send({ type: 'start', counts, spySetup: { ...prepared, count, wordPool } });
+  };
   const changeRoleCount = (role: MRole, value: number) => {
     if (!Number.isFinite(value)) return;
     const maximum = role === 'wolf' || role === 'villager' ? count : 1;
@@ -74,19 +79,16 @@ export function OnlineSetup({ room, blocked, send }: { room: OnlineView; blocked
       <label>Thảo luận (giây)<input type="number" min={1} max={3600} value={setup.discussionSeconds} onChange={e => setSetup({ ...setup, discussionSeconds: Number(e.target.value) })}/></label>
       <label>Biện hộ (giây)<input type="number" min={1} max={3600} value={setup.defenseSeconds} onChange={e => setSetup({ ...setup, defenseSeconds: Number(e.target.value) })}/></label>
       <label><input type="checkbox" checked={setup.allowWhiteFirst} onChange={e => setSetup({ ...setup, allowWhiteFirst: e.target.checked })}/> Cho phép Kẻ Trắng nói đầu vòng một</label>
-      <SpyWordLibrary setup={setup} onChange={next => setSetup(current => ({ ...current,
+      <SpyWordLibrary setup={setup} onPlay={startRound} playDisabled={blocked}
+        playError={validateSpySetup({...setup,count,wordMode:'custom',wordPreview:undefined},participants.map(player=>({...player,active:true,score:player.score??0})))[0]}
+        onChange={next => setSetup(current => ({ ...current,
         wordMode: next.wordMode, wordTopic: next.wordTopic, wordLevel: next.wordLevel,
         wordPool: next.wordPool, wordPreview: next.wordPreview, civilianWord: next.civilianWord, spyWord: next.spyWord,
       }))}/>
       {setup.wordMode === 'random' && !setup.wordPreview && <p className="small-note">Bấm “Quay cặp từ” để xem và duyệt từ trước khi chia thẻ.</p>}
       {errors.length > 0 && <div className="notice" role="status">{errors.map(message => <p key={message}>{message}</p>)}</div>}
     </>}
-    <div className="mod-actions"><Button disabled={blocked || count < 4 || errors.length > 0 || (room.gameId === 'spy' && setup.wordMode === 'random' && !setup.wordPreview)} onClick={() => {
-      // Send only the approved preview, preserving its faction orientation.
-      const wordPool: [string, string][] | undefined = setup.wordMode === 'random' && setup.wordPreview
-        ? [[setup.wordPreview.civilian, setup.wordPreview.spy]] : undefined;
-      void send({ type: 'start', counts, spySetup: { ...setup, count, wordPool } });
-    }}>Chia vai & bắt đầu</Button></div>
+    <div className="mod-actions"><Button disabled={blocked || count < 4 || errors.length > 0 || (room.gameId === 'spy' && setup.wordMode === 'random' && !setup.wordPreview)} onClick={()=>startRound()}>Chia vai & bắt đầu</Button></div>
     </fieldset></>}
   </section>;
 }
