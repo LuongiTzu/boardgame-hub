@@ -129,7 +129,11 @@ Workflow `Check` kiểm tra mỗi push/PR. Workflow `Deploy Cloudflare (manual)`
 
 Quản trò chọn 4–20 người, có gợi ý bộ vai và được chỉnh số vai theo ba phe trước khi bắt đầu. Người chơi dùng thẻ vật lý; ở đêm đầu, mỗi vai được gọi đúng một lượt để **ghi người giữ vai và dùng kỹ năng ngay**. Người chưa được gán là Dân làng. Hành động gây chết trong đêm đầu được xử lý sau khi đã ghi đủ vai; bản ván cũ đang ở bước ghi vai vẫn tiếp tục theo luồng cũ để không mất lượt. Hệ thống nhắc điều kiện dùng kỹ năng, ghi kết quả soi/giết và tự xét phe thắng. Vai phe thứ ba ưu tiên xét thắng theo thứ tự Thằng khờ → Kẻ tẩm dầu → Thợ săn tiền thưởng → Cupid; sau đó đến Sói → Dân.
 
-Biểu quyết: quản trò nhập số phiếu cho mỗi người còn sống và phiếu trắng. Nhiều người cùng đứng đầu, hoặc phiếu trắng **nhiều hơn** người dẫn đầu thì không treo ai. Phiếu trắng bằng người dẫn đầu duy nhất vẫn treo người đó. Tổng phiếu không được vượt số người sống.
+Biểu quyết: quản trò nhập số phiếu cho mỗi người còn sống và phiếu trắng. Nhiều người cùng đứng đầu, hoặc phiếu trắng **bằng hoặc nhiều hơn** người dẫn đầu thì không treo ai. Tổng phiếu không được vượt số người sống.
+
+Với bộ vai đầy đủ, Sói chỉ đạt ngưỡng thắng khi số Sói còn sống bằng hoặc nhiều hơn **tất cả người không thuộc phe Sói còn sống**, gồm cả phe thứ ba. Chưa chốt thắng Sói nếu còn Phù thủy ngoài phe Sói giữ bình cứu/bình độc hoặc Thợ săn ngoài phe Sói còn sống. Các hiệu ứng chết kéo theo được xử lý trước khi xét thắng; các điều kiện thắng riêng giữ thứ tự ưu tiên ở trên.
+
+Multiplayer công bố rõ kết quả treo cổ và dùng meme 19 khi có người bị vote loại. Ảnh buổi sáng lần lượt là `day.webp`, meme 5, meme 27 cho 0, 1, hoặc nhiều người chết. Người đã gửi phiếu có thể thả meme lúc chờ quản trò; ảnh bay lên và tự mất sau 4 giây, không chặn nút chơi. Sói thắng phát clip `meme_wolfwin.mp4` với nền xanh được lọc bằng canvas, không âm thanh; giảm chuyển động hoặc tắt meme sẽ bỏ qua hiệu ứng này.
 
 Đồng hồ thảo luận có nút 2 phút, 3 phút hoặc thời gian tự chọn, tạm dừng và đặt lại. Âm báo phụ thuộc việc trình duyệt còn mở và cho phép phát âm thanh; điện thoại ở chế độ im lặng hoặc trình duyệt chạy nền có thể không phát chuông.
 

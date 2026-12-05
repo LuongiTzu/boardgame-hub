@@ -17,6 +17,27 @@ function assignAll(g:ModeratorGame){
 }
 function skipTo(g:ModeratorGame,role:MRole){while(g.stage==='night'&&slotRole(g)!==role)g=nextSlot(g);return g;}
 describe('Ma Sói một quản trò',()=>{
+  it('counts every non-wolf survivor and waits for witch potions or a living hunter',()=>{
+    const g=assignAll(setup(9));
+    g.players=['wolf','wolf','wolf','villager','villager','villager','fool'].map((role,i)=>({id:String(i),name:`P${i}`,role:role as MRole,alive:true,lives:1,converted:false}));
+    expect(winner(g)).toBeUndefined();
+    g.players[6].alive=false;expect(winner(g)).toBe('Phe Sói');
+    g.players[3].role='witch';expect(winner(g)).toBeUndefined();
+    g.used.save=true;expect(winner(g)).toBeUndefined();
+    g.used.save=false;g.used.poison=true;expect(winner(g)).toBeUndefined();
+    g.used.save=true;expect(winner(g)).toBe('Phe Sói');
+    g.players[3].role='hunter';g.hunterTarget='0';expect(winner(g)).toBeUndefined();
+    g.players[3].alive=false;expect(winner(g)).toBe('Phe Sói');
+  });
+  it('resolves hunter retaliation before declaring a winner',()=>{
+    let g=assignAll(setup(9));g.day=2;
+    g.players=[{id:'wolf',name:'Sói',role:'wolf',alive:true,lives:1,converted:false},{id:'hunter',name:'Thợ săn',role:'hunter',alive:true,lives:1,converted:false}];
+    g.stage='night';g.slot=16;g.wolfTarget='hunter';g.hunterTarget='wolf';
+    expect(winner(g)).toBeUndefined();
+    g=nextSlot(g);
+    expect(g.players.every(p=>!p.alive)).toBe(true);expect(g.winner).toBe('Phe Dân');
+    expect(g.deathsLastNight.sort()).toEqual(['hunter','wolf']);
+  });
   it('rejects hunter self-targeting in the combined first night and later nights', () => {
     let first = setup(9, { hunter: 1 });
     while (slotRole(first) !== 'hunter') {
@@ -128,12 +149,13 @@ describe('Ma Sói một quản trò',()=>{
     const ended=hang(g,fool.id);expect(ended.winner).toBe('Thằng khờ');
     expect(hang(g,null).stage).toBe('night');
   });
-  it('does not hang on tied leaders or a blank majority, but hangs on blank equality',()=>{
+  it('does not hang on tied leaders or when blank votes match or exceed the leader',()=>{
     let g=assignAll(setup(9));g.stage='day';g=beginVote(g);
     const [a,b]=g.players;
     expect(voteResult(g,{[a.id]:3,[b.id]:3},0)).toBeNull();
     expect(voteResult(g,{[a.id]:3,[b.id]:2},4)).toBeNull();
-    expect(voteResult(g,{[a.id]:3,[b.id]:2},3)).toBe(a.id);
+    expect(voteResult(g,{[a.id]:3,[b.id]:2},3)).toBeNull();
+    expect(voteResult(g,{[a.id]:3,[b.id]:2},2)).toBe(a.id);
     expect(()=>voteResult(g,{[a.id]:9},1)).toThrow('Số phiếu');
   });
   it('allows a daytime vote against the shaman protected player',()=>{

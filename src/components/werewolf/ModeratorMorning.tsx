@@ -3,6 +3,7 @@ import { Pause, Play, RotateCcw, Sun } from 'lucide-react';
 import type { ModeratorGame } from '../../../shared/games/werewolf-moderator';
 import { Button } from '../ui/button';
 import { HangingChoice } from './HangingChoice';
+import { morningImage } from '../../../shared/memes';
 
 export function ModeratorMorning({game, remaining, onUpdate, onStart, onHang}: {
   game: ModeratorGame; remaining: number; onUpdate: (game: ModeratorGame) => void;
@@ -20,7 +21,7 @@ export function ModeratorMorning({game, remaining, onUpdate, onStart, onHang}: {
   };
   const display = Math.max(0, Math.ceil(remaining / 1000));
   return <>
-    <div className="morning-art" aria-hidden="true" />
+    <div className="morning-art" aria-hidden="true" style={{backgroundImage:`url("${morningImage(game.deathsLastNight.length)}")`}} />
     <div className="morning-result" aria-live="polite"><p className="eyebrow"><Sun size={16}/> BÌNH MINH · NGÀY {game.day}</p>
       <h3>{game.deathsLastNight.length ? 'Đêm qua đã mất' : 'Đêm qua không ai chết'}</h3>
       {game.deathsLastNight.length > 0 && <ul className="morning-deaths">{game.deathsLastNight.map(id => <li key={id}>{game.players.find(p=>p.id===id)?.name}<span>Đã chết</span></li>)}</ul>}

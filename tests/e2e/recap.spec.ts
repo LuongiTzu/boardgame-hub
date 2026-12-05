@@ -29,7 +29,7 @@ test('a victory recap appears below the result and survives dismissal and reload
   const dialog=page.getByRole('dialog',{name:'Phe Dân chiến thắng',exact:true});
   const recap=dialog.getByLabel('Tóm tắt ván chơi');
   await expect(recap).toContainText('Phe Dân thắng vì không còn Sói nào sống sót.');
-  await expect(recap).toContainText('Lượt cuối, An bị treo cổ.');
+  await expect(recap).toContainText('Lượt cuối, An (Sói thường) bị treo cổ.');
   const text=await recap.textContent();
   expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   expect(await recap.evaluate(el=>el.getBoundingClientRect().top>=el.parentElement!.querySelector('h2')!.getBoundingClientRect().bottom)).toBe(true);

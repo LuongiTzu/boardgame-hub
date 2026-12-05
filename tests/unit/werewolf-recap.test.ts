@@ -20,17 +20,17 @@ describe('Moderator game recap',()=>{
     const recap=summarizeModeratorGame(game);
     expect(recap).toContain('Phe Dân thắng vì không còn Sói nào sống sót.');
     expect(recap).toContain('còn 2/4 người sống và 2 người đã chết');
-    expect(recap).toContain('Lượt cuối, An bị treo cổ.');
+    expect(recap).toContain('Lượt cuối, An (Sói thường) bị treo cổ.');
     expect(recap).not.toContain('Đêm cuối');
     expect(game).toEqual(before);
     game.effects=[];
     expect(summarizeModeratorGame(game)).toBe(recap);
   });
-  it('counts converted wolves and excludes a third faction from village parity',()=>{
+  it('counts converted wolves and includes a third faction among surviving opponents',()=>{
     const game=fixture(['wolf','halfWolf','villager','fool']);
     game.players[1].converted=true;game.winner=winner(game);
     const recap=summarizeModeratorGame(game);
-    expect(recap).toContain('còn 2 Sói, bằng hoặc nhiều hơn 1 người phe Dân');
+    expect(recap).toContain('An (Sói thường), Bình (Bán sói) còn sống; 2 Sói so với 2 người phe khác');
     expect(recap).toContain('Bình đã từ Bán sói chuyển sang phe Sói.');
   });
   it('explains the fool win instead of claiming a wolf parity win',()=>{
@@ -59,8 +59,8 @@ describe('Moderator game recap',()=>{
     game.deathsLastNight=['1','3'];game.log=['Sáng ngày 3: Bình, Dung đã chết.'];
     game.used.save=true;game.used.poison=true;game.winner=winner(game);
     const recap=summarizeModeratorGame(game);
-    expect(recap).toContain('Đêm cuối, Bình, Dung đã chết.');
-    expect(recap).toContain('Phù thủy đã dùng cả bình cứu lẫn bình độc.');
+    expect(recap).toContain('Đêm cuối, Bình (Dân làng), Dung (Bán sói) đã chết.');
+    expect(recap).toContain('Chi (Phù thủy) đã dùng cả bình cứu lẫn bình độc.');
     expect(recap).not.toContain('Bình bị sói cắn');
     game.deathsLastNight=[];game.log=['Sáng ngày 3: Không ai chết.'];
     expect(summarizeModeratorGame(game)).toContain('Đêm cuối không có ai chết.');

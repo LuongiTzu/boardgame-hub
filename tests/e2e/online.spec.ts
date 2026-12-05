@@ -26,6 +26,49 @@ async function act(page: Page, seat: Session, input: Omit<OnlineCommand, 'id' | 
   return (await response.json()).room as OnlineView;
 }
 
+test('werewolf effects: morning art, floating votes and transparent wolf victory video',async({browser})=>{
+  const contexts:BrowserContext[]=[];
+  const make=async(name:string,code?:string)=>{
+    const context=await browser.newContext({viewport:{width:390,height:844},reducedMotion:'no-preference'});contexts.push(context);
+    const page=await context.newPage();await page.goto(`/?game=werewolf&mode=multiplayer${code?`&room=${code}`:''}`);
+    await page.getByLabel('Tên của bạn').fill(name);
+    await page.getByRole('button',{name:code?'Vào phòng':/^Tạo phòng /,exact:!!code}).click();
+    await expect(page.getByText('Đã kết nối',{exact:true})).toBeVisible();
+    return {page,seat:await session(page)};
+  };
+  try{
+    const host=await make('Host'),seats=[];
+    for(const name of ['An','Bình','Chi','Dũng'])seats.push(await make(name,host.seat.code));
+    let state=await act(host.page,host.seat,{type:'start'});
+    for(const p of seats)await act(host.page,host.seat,{type:'seen',actorId:p.seat.playerId});
+    state=await act(host.page,host.seat,{type:'next'});
+    const wolf=state.hostWolf!.players.find(p=>p.role==='wolf')!,civilians=state.hostWolf!.players.filter(p=>p.role==='villager');
+    await act(host.page,host.seat,{type:'action',actorId:wolf.id,targets:[civilians[0].id]});
+    await act(host.page,host.seat,{type:'next'});
+    state=await act(host.page,host.seat,{type:'next'});expect(state.phase).toBe('day');
+    await expect(host.page.locator('.online-day-art')).toHaveCSS('background-image',/meme.*5/);
+    state=await act(host.page,host.seat,{type:'next'});
+    for(const player of state.players.filter(p=>!p.host&&p.alive))await act(host.page,host.seat,{type:'action',actorId:player.id,targets:[civilians[1].id]});
+    await expect(host.page.locator('.meme-float')).toHaveCount(2);
+    await expect(host.page.locator('.meme-stream')).toHaveCSS('pointer-events','none');
+    await host.page.bringToFront();
+    state=await act(host.page,host.seat,{type:'next'});expect(state.winner).toBe('Phe Sói');
+    const canvas=host.page.locator('.wolf-victory canvas');
+    await expect(canvas).toBeVisible();
+    await expect(host.page.locator('.online-victory .wolf-victory')).toBeVisible();
+    await expect.poll(()=>canvas.evaluate(el=>{
+      const c=el as HTMLCanvasElement,pixels=c.getContext('2d')!.getImageData(0,0,c.width,c.height).data;
+      let transparent=0,opaque=0,green=0;
+      for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]===0)transparent++;if(pixels[i+3]>200){opaque++;if(pixels[i+1]>Math.max(pixels[i],pixels[i+2])+40)green++;}}
+      const video=document.querySelector('.wolf-victory video') as HTMLVideoElement|null;
+      return {hasTransparent:transparent>1000,hasOpaque:opaque>100,green,entered:(video?.currentTime??0)>1.2};
+    })).toMatchObject({hasTransparent:true,hasOpaque:true,green:0,entered:true});
+    await host.page.screenshot({path:'test-results/wolf-victory-transparent.png'});
+    await host.page.reload();await expect(host.page.getByText('Đã kết nối',{exact:true})).toBeVisible();
+    await expect(host.page.locator('.wolf-victory')).toHaveCount(0);
+  }finally{await Promise.all(contexts.map(c=>c.close()));}
+});
+
 for (const gameId of ['werewolf', 'spy'] as const) {
   test(`${gameId}: five devices, private flip cards, player actions, host recovery and completed round`, async ({ browser }) => {
     const contexts: BrowserContext[] = [], errors: string[] = [];
@@ -181,6 +224,17 @@ for (const gameId of ['werewolf', 'spy'] as const) {
         for (const p of seats.filter(p => p.seat.playerId !== victim.seat.playerId)) await act(p.page, p.seat, { type: 'action', targets: [wolf.seat.playerId] });
         await expect(wolf.page.locator('.meme-waiting')).toBeVisible();
         state = await act(host, owner, { type: 'next' }); expect(state.phase).toBe('ended');
+        for (const page of [host, wolf.page, victim.page]) {
+          const outcome=page.getByRole('status',{name:'Kết quả treo cổ'});
+          await expect(outcome).toContainText(`${wolf.seat.name} bị treo cổ`);
+          await expect(outcome.locator('img')).toHaveAttribute('src','/meme/meme (19).jpg');
+        }
+        await host.getByRole('button',{name:'Hiện thông tin riêng của quản trò'}).click();
+        await expect(host.locator('.online-roster li').filter({hasText:wolf.seat.name}).last()).toContainText('Đã chết');
+        await host.locator('.online-history summary').click();
+        await expect(host.locator('.online-history')).toContainText('Còn sống:');
+        await expect(host.locator('.online-history')).toContainText(`${wolf.seat.name} (`);
+        await expect(host.getByRole('status',{name:'Kết quả treo cổ'})).toHaveCount(0,{timeout:8000});
         await expect(host.locator('.meme-ended')).toBeVisible();
         await expect(wolf.page.locator('.meme-waiting')).toHaveCount(0);
         await expect(wolf.page.getByRole('button', { name: '👻 Thả meme', exact: true })).toBeEnabled();

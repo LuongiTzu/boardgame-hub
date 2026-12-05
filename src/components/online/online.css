@@ -2,6 +2,17 @@
 .online-room h1 { font-size: clamp(1.5rem, 5vw, 2.5rem); }
 .online-room .panel { margin: 22px 0; }
 .online-phase { scroll-margin-top: 20px; margin: 25px 0; }
+.online-vote-popup { position:fixed;z-index:85;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(460px,calc(100vw - 24px));max-height:70dvh;overflow:auto;padding:16px 20px;background:#102c40f7;border:2px solid #81afc7;border-radius:10px;box-shadow:0 12px 35px #0009;color:white;animation:online-result-in .2s ease-out }
+.online-vote-popup h3 { margin:0 28px 8px 0;font-size:1.1rem }
+.online-vote-popup p { margin:6px 0 }
+.online-vote-popup .meme-card { margin:8px auto 0 }
+.online-vote-popup .meme-card img { max-height:100px }
+.online-vote-popup-close { position:absolute;right:8px;top:6px;min-width:36px }
+.online-history section { margin:10px 0 16px;border-left:2px solid #81afc7;padding-left:12px }
+.online-history h3 { font-size:1rem;margin:0 0 6px }
+.online-history ul { margin:0;padding-left:18px }
+.online-history li { margin:4px 0;line-height:1.4 }
+@keyframes online-result-in { from { opacity:0;translate:0 -12px } to { opacity:1;translate:0 0 } }
 .online-invite { display: grid; justify-items: center; gap: 12px; padding: 20px; }
 .online-invite p { overflow-wrap: anywhere; }
 .online-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }

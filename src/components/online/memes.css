@@ -1,7 +1,17 @@
 .meme-room{margin:12px 0}
+.wolf-victory{position:relative;width:min(100%,220px);margin:12px auto 0;pointer-events:none;animation:wolf-victory 8.5s ease-out both}
+.wolf-victory canvas{display:block;width:100%;height:auto}.wolf-victory video{display:none}
+@keyframes wolf-victory{0%{opacity:0;transform:translateY(40px) scale(.7)}12%{opacity:1;transform:translateY(-8px) scale(1.05)}20%{transform:translateY(0) scale(1)}90%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-25px) scale(1.1)}}
 .meme-toggle{display:flex;align-items:center;gap:10px;font-size:.9rem}
 .meme-toggle input{width:20px;height:20px}
-.meme-stream{display:flex;justify-content:center;gap:12px;min-width:0;margin:12px 0}
+.meme-stream{position:fixed;inset:0;z-index:80;pointer-events:none;overflow:hidden}
+.meme-float{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));right:12%;width:140px;opacity:0;filter:drop-shadow(0 5px 10px #0008)}
+.meme-float-ready{animation:meme-float 5.5s ease-out both}
+.meme-float:nth-child(2){right:auto;left:12%}
+.meme-float .meme-card{animation:none;margin:0}.meme-float .meme-card img{max-height:140px}
+.meme-float figcaption{background:#081322e8;border-radius:8px;padding:4px 8px;color:white}
+@keyframes meme-float{0%{opacity:0;transform:translateY(30px) scale(.45) rotate(-8deg)}12%{opacity:1;transform:translateY(-25px) scale(.9) rotate(5deg)}25%{opacity:1;transform:translateY(-10vh) scale(.8) rotate(-4deg)}75%{opacity:1;transform:translateY(-42vh) scale(1.25) rotate(4deg)}100%{opacity:0;transform:translateY(-65vh) scale(1.45) rotate(0)}}
+@media(prefers-reduced-motion:reduce){.meme-float-ready{animation:none;bottom:20px;transform:none;opacity:1}}
 .meme-card{margin:12px auto;text-align:center;max-width:100%;animation:meme-enter .2s ease-out both}
 .meme-card img{display:block;margin:0 auto;max-width:100%;width:auto;height:auto;max-height:110px;object-fit:contain;border-radius:10px}
 .meme-card figcaption{font-size:.8rem;line-height:1.4;margin-top:6px;overflow-wrap:anywhere;font-family:'Nunito Sans Variable',sans-serif}

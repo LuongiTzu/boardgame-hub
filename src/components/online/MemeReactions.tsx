@@ -7,8 +7,8 @@ import './memes.css';
 export function MemeCard({ memeId, caption, kind = 'reaction' }: { memeId: string; caption: string; kind?: 'reaction' | 'waiting' | 'eliminated' | 'ended' }) {
   const [failed, setFailed] = useState(false);
   const meme = memeCatalog.find(item => item.id === memeId);
-  if (!meme || failed) return null;
-  return <figure className={`meme-card meme-${kind}`}><img src={meme.src} alt="" onError={() => setFailed(true)}/><figcaption>{caption}</figcaption></figure>;
+  if (!meme) return null;
+  return <figure className={`meme-card meme-${kind}`}><img src={failed ? '/art/roles/day.webp' : meme.src} alt="" onError={() => setFailed(true)}/><figcaption>{caption}</figcaption></figure>;
 }
 
 export function MemeReactions({ room, blocked, send }: {
@@ -18,7 +18,7 @@ export function MemeReactions({ room, blocked, send }: {
   const [now, setNow] = useState(room.serverTime), [failed, setFailed] = useState<string[]>([]);
   const dialog = useRef<HTMLDialogElement>(null);
   const enabled = room.memes?.enabled ?? true;
-  const eligible = room.phase === 'ended' || (!room.me.host && !room.me.alive && !['lobby', 'deal'].includes(room.phase));
+  const eligible = room.phase === 'ended' || (!room.me.host && ((!room.me.alive && !['lobby', 'deal'].includes(room.phase)) || (room.phase === 'vote' && !!room.choice)));
   const allowed = enabled && eligible;
   const nextSendAt = room.memes?.nextSendAt ?? 0;
   const wait = Math.max(0, Math.ceil((nextSendAt - now) / 1000));
@@ -38,10 +38,10 @@ export function MemeReactions({ room, blocked, send }: {
   const failImage = (id: string) => { setFailed(old => old.includes(id) ? old : [...old, id]); setSelected(old => old === id ? undefined : old); };
   return <section className="meme-room" aria-label="Meme trong phòng">
     {room.me.host && <label className="meme-toggle"><input type="checkbox" checked={enabled} disabled={blocked} onChange={event => void send({ type: 'meme-toggle', enabled: event.target.checked })}/>Cho phép thả meme</label>}
-    {events.length > 0 && <div className="meme-stream" aria-label="Meme vừa gửi">{events.map(event => <MemeCard key={event.id} memeId={event.memeId} caption={room.players.find(player => player.id === event.senderId)?.name ?? 'Người chơi'}/>)}</div>}
+    {events.length > 0 && <div className="meme-stream" aria-label="Meme vừa gửi">{events.map(event => <FloatingMeme key={event.id} event={event} name={room.players.find(player => player.id === event.senderId)?.name ?? 'Người chơi'}/>)}</div>}
     {!room.me.host && !room.me.alive && room.phase !== 'ended' && <>
       <p className="notice">Bạn đã bị loại. Tiếp tục theo dõi ván và giữ bí mật của mình.</p>
-      {enabled && <MemeCard memeId="meme-20" caption="Tôi còn chưa kịp giải thích…" kind="eliminated"/>}
+      {enabled && !(room.voteOutcome?.targetId === room.me.id && room.voteOutcome.eliminated) && <MemeCard key={room.eliminatedByVote?'vote':'other'} memeId={room.eliminatedByVote?'meme-19':'meme-20'} caption="Tôi còn chưa kịp giải thích…" kind="eliminated"/>}
     </>}
     {eligible && <Button variant="secondary" disabled={blocked || room.paused || !allowed || wait > 0} onClick={() => setOpen(true)}>{!enabled ? 'Quản trò đã tắt meme' : wait > 0 ? `Thả tiếp sau ${wait}s` : '👻 Thả meme'}</Button>}
     <dialog ref={dialog} className="meme-picker" aria-label="Chọn meme để thả" onCancel={() => setOpen(false)} onClose={() => setOpen(false)}>
@@ -57,4 +57,18 @@ export function MemeReactions({ room, blocked, send }: {
       </>}
     </dialog>
   </section>;
+}
+
+function FloatingMeme({event, name}:{event:NonNullable<OnlineView['memes']>['events'][number];name:string}) {
+  const [ready,setReady]=useState(false);
+  const source=memeCatalog.find(meme=>meme.id===event.memeId)?.src;
+  useEffect(()=>{
+    if(!source)return;
+    const image=new Image();
+    image.onload=()=>setReady(true);
+    image.onerror=()=>setReady(true);
+    image.src=source;
+    return()=>{image.onload=null;image.onerror=null;};
+  },[source]);
+  return <div className={`meme-float ${ready ? 'meme-float-ready' : ''}`}><MemeCard memeId={event.memeId} caption={`${name}${event.caption?` · ${event.caption}`:''}`}/></div>;
 }

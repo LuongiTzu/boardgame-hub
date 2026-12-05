@@ -47,6 +47,15 @@ describe('werewolf meme reactions', () => {
     expect(game.memes?.events).toHaveLength(1);
     expect(game.memes?.events[0].memeId).toBe('meme-3');
   });
+  it('lets living players send reactions only after confirming their daytime vote',()=>{
+    let game=setup();game.phase='vote';
+    expect(()=>act(game,'alive',{type:'meme',memeId:'meme-1'})).toThrow('đã gửi phiếu');
+    game=act(game,'alive',{type:'action',kind:'skip',targets:[]});
+    expect(game.memes?.events).toHaveLength(1);
+    game=act(game,'alive',{type:'meme',memeId:'meme-5'});
+    expect(game.memes?.events.at(-1)?.memeId).toBe('meme-5');
+    game.phase='night';expect(()=>act(game,'alive',{type:'meme',memeId:'meme-1'})).toThrow('đã gửi phiếu');
+  });
   it('keeps only two recent events and drops expired events on reconnect', () => {
     const now = Date.now(); let game = setup();
     for (const id of ['dead1', 'dead2', 'dead3']) game = act(game, id, { type: 'meme', memeId: 'meme-10' }, now);

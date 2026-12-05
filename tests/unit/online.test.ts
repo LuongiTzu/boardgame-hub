@@ -19,13 +19,56 @@ function startWolf(count = 7, roleCounts = suggestRoles(count)) {
 }
 
 describe('multiplayer house rules and private projections', () => {
+  it('announces a lynch immediately but cancels it when blank votes equal the leader',()=>{
+    let game=startWolf(7);
+    while(game.phase==='night')game=command(game,'host',{type:'next'});
+    game=command(game,'host',{type:'next'});
+    const target=game.wolf!.players.find(p=>p.role==='villager')!;
+    const voters=game.players.filter(p=>!p.host);
+    for(const voter of voters.slice(0,2))game=command(game,voter.id,{type:'action',targets:[target.id]});
+    for(const voter of voters.slice(2,3))game=command(game,voter.id,{type:'action',targets:[],kind:'skip'});
+    let resolved=command(game,'host',{type:'next'});
+    expect(resolved.phase).toBe('night');
+    expect(resolved.voteOutcome).toMatchObject({targetId:target.id,eliminated:true,votes:2,blank:1});
+    expect(resolved.players.find(p=>p.id===target.id)?.alive).toBe(false);
+    for(const viewer of resolved.players)expect(onlineView(resolved,viewer.id,new Set()).voteOutcome?.text).toContain(`${target.name} bị treo cổ`);
+    expect(onlineView(resolved,target.id,new Set()).eliminatedByVote).toBe(true);
+    expect(onlineTask(resolved,target.id)).toBeUndefined();
+    const moreBlank=command(game,voters[4].id,{type:'action',targets:[],kind:'skip'});
+    expect(command(moreBlank,'host',{type:'next'}).voteOutcome?.text).toContain('Phiếu trắng bằng hoặc nhiều hơn');
+    while(resolved.phase==='night')resolved=command(resolved,'host',{type:'next'});
+    expect(resolved.voteOutcome).toBeDefined();
+    resolved=command(resolved,'host',{type:'next'});expect(resolved.voteOutcome).toBeUndefined();
+    resolved=command(resolved,'host',{type:'reset'});expect(resolved.lynchedIds).toBeUndefined();
+  });
+  it('announces no lynch for tied leaders and does not mark a surviving Elder as killed',()=>{
+    const counts={...Object.fromEntries(allRoles.map(r=>[r,0])),wolf:1,elder:1,seer:1,villager:4} as Record<MRole,number>;
+    let game=startWolf(7,counts);
+    while(game.phase==='night')game=command(game,'host',{type:'next'});
+    game=command(game,'host',{type:'next'});
+    const elder=game.wolf!.players.find(p=>p.role==='elder')!,other=game.wolf!.players.find(p=>p.role==='villager')!;
+    game=command(game,elder.id,{type:'action',targets:[elder.id]});
+    const tied=command(game,other.id,{type:'action',targets:[other.id]});
+    expect(command(tied,'host',{type:'next'}).voteOutcome).toMatchObject({eliminated:false,text:'Không ai bị treo cổ. Nhiều người cùng có số phiếu treo cao nhất.'});
+    const resolved=command(game,'host',{type:'next'});
+    expect(resolved.voteOutcome).toMatchObject({targetId:elder.id,eliminated:false});
+    expect(resolved.voteOutcome?.text).toContain('vẫn còn sống');
+    expect(resolved.wolf?.log).toContain(`${elder.name} bị treo nhưng vẫn sống.`);
+    expect(onlineView(resolved,elder.id,new Set()).eliminatedByVote).toBe(false);
+  });
   it('previews exactly the next eligible role for the host, including blocked roles and morning',()=>{
     const counts={...Object.fromEntries(allRoles.map(r=>[r,0])),wolf:1,guard:1,hunter:1,witch:1,seer:1,villager:3} as Record<MRole,number>;
     let game=startWolf(8,counts);
     game.wolf!.blocked=game.wolf!.players.find(p=>p.role==='guard')!.id;
     game.wolf!.players.find(p=>p.role==='hunter')!.alive=false;
-    expect(onlineView(game,'host',new Set()).nightTransition).toEqual({current:'wolf',next:'witch'});
+    expect(onlineView(game,'host',new Set()).nightTransition).toMatchObject({current:'wolf',next:'hunter',nextDead:true});
     expect(onlineView(game,game.players[1].id,new Set()).nightTransition).toBeUndefined();
+    game=command(game,'host',{type:'next'});
+    expect(onlineView(game,'host',new Set()).nightTransition).toMatchObject({current:'hunter',currentDead:true,next:'witch'});
+    expect(onlineView(game,'host',new Set()).actors).toEqual([]);
+    game=command(game,'host',{type:'next'});
+    expect(game.wolf!.log).toContain('Đêm 1: Thợ săn đã chết, không thực hiện kỹ năng.');
+    expect(slotRole(game.wolf!)).toBe('witch');
     while(game.phase==='night'){
       const transition=onlineView(game,'host',new Set()).nightTransition!;
       game=command(game,'host',{type:'next'});

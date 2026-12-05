@@ -8,6 +8,8 @@ import { Button } from '../ui/button';
 import { OnlineSetup } from './OnlineSetup';
 import { PrivateCard } from './PrivateCard';
 import { MemeReactions, MemeCard } from './MemeReactions';
+import { morningImage, reactionMeme } from '../../../shared/memes';
+import { WolfVictory } from './WolfVictory';
 import { bell } from '../spy/SpyTimer';
 import { TargetEffect } from '../werewolf/TargetEffect';
 import { roleThemeStyle } from '../werewolf/RoleVisual';
@@ -76,6 +78,40 @@ function HostChoiceSummary({ room }: { room: OnlineView }) {
   </div>;
 }
 
+function WerewolfHistory({ room }: { room: OnlineView }) {
+  const groups: { title: string; lines: string[] }[] = [];
+  const roleFor = (name: string) => {
+    const player = room.players.find(p => p.name === name.trim());
+    return player?.role ? `${player.name} (${player.role})` : name.trim();
+  };
+  const add = (title: string, line: string) => {
+    if (groups.at(-1)?.title !== title) groups.push({ title, lines: [] });
+    groups.at(-1)!.lines.push(line);
+  };
+  let title = 'Đêm 1';
+  for (const line of room.log) {
+    if (line === 'Quản trò đã chia vai.' || line.startsWith('Đêm 1: gọi vai')) continue;
+    const night = /^Đêm (\d+): (.+)$/.exec(line);
+    const morning = /^Sáng ngày (\d+): (.+)$/.exec(line);
+    if (night) { title = `Đêm ${night[1]}`; add(title, night[2]); continue; }
+    if (morning) {
+      title = `Sáng ngày ${morning[1]}`;
+      const deaths = morning[2].match(/^(.+) đã chết\.$/);
+      add(title, deaths ? `${deaths[1].split(', ').map(roleFor).join(', ')} đã chết.` : morning[2]);
+      continue;
+    }
+    if (room.players.some(p => line === `${p.name} đã chết.`)) continue;
+    const survivors = /^Còn sống sau (?:đêm|bỏ phiếu ngày) \d+: (.+)\.$/.exec(line);
+    if (survivors) { add(title, `Còn sống: ${survivors[1].split(', ').map(roleFor).join(', ')}.`); continue; }
+    const hanged = room.players.find(p => line === `${p.name} bị treo cổ.`);
+    if (hanged) { add(title, `${roleFor(hanged.name)} bị treo cổ.`); continue; }
+    if (line.startsWith('Hủy treo cổ:')) { add(title, 'Không ai bị treo cổ.'); continue; }
+    add(title, line);
+  }
+  return <details className="panel online-history"><summary>Diễn biến</summary>{groups.map(group =>
+    <section key={`${group.title}:${groups.indexOf(group)}`}><h3>{group.title}</h3><ul>{group.lines.map((line,index) => <li key={index}>{line}</li>)}</ul></section>)}</details>;
+}
+
 function RoomClock({ room, send, blocked }: { room: OnlineView; send: Send; blocked: boolean }) {
   const [now, setNow] = useState(Date.now());
   const [duration, setDuration] = useState(room.hostSpy?.clock.duration ?? 120);
@@ -114,6 +150,7 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
   const [text, setText] = useState(''), [eliminated, setEliminated] = useState<string[]>([]);
   const [showPrivate, setShowPrivate] = useState(false), [showQR, setShowQR] = useState(false);
   const [showCard, setShowCard] = useState(false);
+  const [showVoteResult, setShowVoteResult] = useState(false);
   const [copyMessage, setCopyMessage] = useState('');
   const [privateResult, setPrivateResult] = useState('');
   const [privateResultCount,setPrivateResultCount]=useState(0);
@@ -126,6 +163,12 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
     return () => { delete document.body.dataset.game; };
   }, [session.gameId]);
   useEffect(() => { setText(''); setEliminated([]); setWolfOverride([]); setShowCard(false); setPrivateResult(''); resultDialog.current?.close(); step.current?.scrollIntoView({ block: 'start', behavior: 'instant' }); }, [room?.phaseId]);
+  useEffect(() => {
+    if (!room?.voteOutcome) { setShowVoteResult(false); return; }
+    setShowVoteResult(true);
+    const timer = window.setTimeout(() => setShowVoteResult(false), 6000);
+    return () => window.clearTimeout(timer);
+  }, [room?.code, room?.voteOutcome?.day, room?.voteOutcome?.text]);
   useEffect(() => {
     if (!room) return;
     if (previousMessages.current !== undefined && room.messages.length > previousMessages.current && (room.gameId !== 'werewolf' || (room.phase === 'night' && room.task)))
@@ -157,9 +200,10 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
   const wolfTurn = phase === 'night' && room?.hostWolf && slotRole(room.hostWolf) === 'wolf';
   const wolfTargets = wolfTurn ? [...new Set((room.actors ?? []).flatMap(id => onlineTask({ phase: room.phase, wolf: room.hostWolf, players: names }, id)?.targets ?? []))] : [];
   const transition=room?.nightTransition;
-  const nextDestination=transition?.next ? `Gọi ${roleLabel[transition.next]}` : 'Công bố buổi sáng';
+  const nextDestination=transition?.next ? `Gọi ${roleLabel[transition.next]}${transition.nextDead ? ' (đã chết)' : ''}` : 'Công bố buổi sáng';
   const nextNightLabel=transition ? `${transition.current==='wolf'?'Chốt phiếu Sói':`${roleLabel[transition.current]} đã nhắm mắt`} · ${nextDestination}` : '';
   const confirmNight=()=>{
+    if (transition?.currentDead) return true;
     const pending=room?.players.filter(p=>room.actors?.includes(p.id)&&!room.choices?.[p.id]).map(p=>p.name)??[];
     const note=pending.length?`${pending.join(', ')} chưa gửi. Bỏ lượt những người này và ${nextDestination.toLocaleLowerCase('vi')}?`:`Đã nhắc ${transition?roleLabel[transition.current]:'người chơi'} nhắm mắt. ${nextDestination}?`;
     return confirm(note+(wolfTurn?' Phiếu Sói hòa cao nhất sẽ chọn ngẫu nhiên.':''));
@@ -187,6 +231,12 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
     {status !== 'online' && <div className="notice">Đang giữ chỗ và lượt của bạn.<Button variant="secondary" onClick={retry}>Kết nối lại</Button></div>}
     {room && <>
       <h2 ref={step} tabIndex={-1} className="online-phase">{room.phaseLabel}{room.round > 0 && ` · ${room.round}`}</h2>
+      {room.voteOutcome && showVoteResult && <section className="online-vote-popup" aria-label="Kết quả treo cổ" role="status">
+        <Button className="online-vote-popup-close" variant="ghost" size="sm" aria-label="Đóng kết quả treo cổ" onClick={() => setShowVoteResult(false)}>×</Button>
+        <h3>Kết quả bỏ phiếu · Ngày {room.voteOutcome.day}</h3>
+        <p><strong>{room.voteOutcome.text}</strong></p><p className="small-note">Phiếu trắng: {room.voteOutcome.blank}.</p>
+        {room.voteOutcome.eliminated && room.memes?.enabled !== false && <MemeCard memeId="meme-19" caption="Tôi còn chưa kịp giải thích…" kind="eliminated"/>}
+      </section>}
       {room.gameId === 'werewolf' && <MemeReactions room={room} blocked={busy || status !== 'online'} send={send}/>}
       {room.gameId !== 'werewolf' && !room.me.alive && <p className="notice">Bạn đã bị loại. Tiếp tục theo dõi ván và giữ bí mật của mình.</p>}
       {room.paused && <p role="status" className="notice">{room.pauseReason === 'host-offline' ? 'Ván đang tạm dừng vì quản trò mất kết nối.' : 'Quản trò đã tạm dừng ván.'}</p>}
@@ -199,7 +249,7 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
         {room.me.host && <>{names.filter(p => !p.host && !p.seen).map(p => <div key={p.id}><span>{p.name} · {p.online ? 'Đang kết nối' : 'Mất kết nối'}</span> <Button size="sm" disabled={blocked} variant="secondary" onClick={() => { if (confirm(`Bạn đã thông báo riêng thẻ cho ${p.name}?`)) void send({ type: 'seen', actorId: p.id }); }}>Xác nhận đã báo riêng</Button></div>)}
           <Button disabled={blocked || names.some(p => !p.host && !p.seen)} onClick={() => void send({ type: 'next' })}>Bắt đầu lượt chơi</Button></>}
       </section>}
-      {phase === 'day' && <section className="panel"><div className="online-day-art"/><h3>Thông báo buổi sáng</h3><p>{room.log.filter(line => line.startsWith('Sáng ngày')).at(-1)}</p></section>}
+      {(phase === 'day' || (phase === 'ended' && room.morning)) && <section className="panel" aria-label="Thông báo buổi sáng"><div className="online-day-art" style={{backgroundImage:`url("${morningImage(room.memes?.enabled === false ? 0 : room.morning?.deaths ?? 0)}")`}}/><h3>Thông báo buổi sáng</h3><p>{room.morning?.text ?? room.log.filter(line => line.startsWith('Sáng ngày')).at(-1)}</p></section>}
       {room.announcements.map(line => <p className="notice" key={line}>{line}</p>)}
       {(phase === 'clues' || phase === 'white-guess') && <section className="panel"><h3>{phase === 'clues' ? 'Đang nói' : 'Đang đoán'} · {names.find(p => p.id === room.speaker)?.name}</h3>
         {((canSpeak && !room.me.host) || canGuess) && <><label>{canGuess ? 'Đoán từ của Dân' : 'Ghi lại gợi ý'}<input maxLength={canGuess ? 80 : 240} value={text} onChange={e => setText(e.target.value)}/></label>
@@ -210,11 +260,11 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
       {room.task && <ActionPicker key={`action:${room.phaseId}`} task={{ ...room.task, names, votes:room.votesByTarget }} submitted={room.choice}
         blocked={blocked || (phase === 'night' && room.task.label !== 'CẮN' && !!room.choice)}
         onSubmit={(targets, kind) => void send({ type: 'action', targets, kind })}/>}
-      {room.gameId === 'werewolf' && phase === 'vote' && room.me.alive && !room.me.host && room.choice && room.memes?.enabled !== false && <MemeCard key={`waiting:${room.phaseId}`} memeId="meme-10" caption="Đã chốt niềm tin." kind="waiting"/>}
+      {room.gameId === 'werewolf' && phase === 'vote' && room.me.alive && !room.me.host && room.choice && room.memes?.enabled !== false && <MemeCard key={`waiting:${room.phaseId}`} memeId={reactionMeme(`${room.code}:${room.phaseId}:${room.me.id}`)} caption="Đã chốt niềm tin. Chờ quản trò chốt phiếu." kind="waiting"/>}
       {room.gameId !== 'werewolf' && room.messages.length > 0 && <details className="panel"><summary>Kết quả riêng của bạn</summary>{room.messages.map((message, index) => <p key={index}>{message}</p>)}</details>}
       {room.me.host && phase === 'night' && room.hostWolf && <section className="panel"><h3>Lựa chọn ban đêm</h3>
-        {room.nightTransition&&<p className="small-note">Lượt hiện tại: {roleLabel[room.nightTransition.current]}. Nhắc {roleLabel[room.nightTransition.current]} nhắm mắt trước khi chuyển. Người chơi xác nhận hoặc bỏ lượt vẫn chờ quản trò gọi vai tiếp theo.</p>}
-        <HostChoiceSummary room={room}/>
+        {room.nightTransition&&<p className="small-note">Lượt hiện tại: {roleLabel[room.nightTransition.current]}{room.nightTransition.currentDead ? ' · đã chết, chỉ đọc tên vai rồi chuyển lượt.' : '. Nhắc vai này nhắm mắt trước khi chuyển. Người chơi xác nhận hoặc bỏ lượt vẫn chờ quản trò gọi vai tiếp theo.'}</p>}
+        {!room.nightTransition?.currentDead && <HostChoiceSummary room={room}/>}
         {(room.actors ?? []).map(id => {
           const task = onlineTask({ phase: room.phase, wolf: room.hostWolf, players: names }, id);
           const choice = room.choices?.[id];
@@ -243,19 +293,20 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
         data-testid="advance-phase" onClick={() => { if (room.phase==='night' ? !confirmNight() : room.phase==='vote' && !confirm('Chốt phiếu? Những người chưa gửi sẽ bỏ lượt.')) return; void send({ type: 'next' }); }}>
         {phase === 'clues' ? 'Bỏ lượt nói · Người tiếp theo' : phase==='night' ? nextNightLabel : phase==='vote' ? 'Chốt phiếu · Công bố kết quả' : phase==='deal' ? 'Tất cả đã xem thẻ · Bắt đầu chơi' : phase==='day'||phase==='discussion' ? 'Kết thúc thảo luận · Mở bỏ phiếu' : 'Hoàn tất công bố · Tiếp tục ván'}</Button>}
       {!['lobby','deal','ended'].includes(room.phase) && <RoomClock room={room} send={send} blocked={blocked}/>}
-      {phase === 'ended' && <section className="panel"><h2>{room.winner} chiến thắng</h2><p>{room.recap}</p>
-        {room.gameId === 'werewolf' && room.memes?.enabled !== false && <MemeCard memeId="meme-30" caption="Ván này toàn cao thủ." kind="ended"/>}
+      {phase === 'ended' && <section className="panel online-victory"><h2>{room.winner} chiến thắng</h2><p>{room.recap}</p>
+        {room.gameId === 'werewolf' && room.winner === 'Phe Sói' && room.memes?.enabled !== false && <WolfVictory key={room.phaseId} eventId={`${room.code}:${room.phaseId}`}/>}
+        {room.gameId === 'werewolf' && room.winner !== 'Phe Sói' && room.memes?.enabled !== false && <MemeCard memeId={reactionMeme(`${room.code}:${room.phaseId}:ended`)} caption="Ván này toàn cao thủ." kind="ended"/>}
         {room.me.host && <Button disabled={blocked} onClick={() => void send({ type: 'reset' })}>Ván mới · Giữ bảng điểm</Button>}</section>}
       {phase !== 'lobby' && roster}
 
       {phase === 'reveal' && <section className="panel"><h3>Người bị loại</h3>{names.filter(p => !p.host && !p.alive).map(p => <p key={p.id}>{p.name} · {p.role ?? 'Giấu vai'}</p>)}</section>}
       {room.clueNotes && <details className="panel"><summary>Gợi ý các vòng</summary>{Object.entries(room.clueNotes).map(([round, notes]) => <div key={round}><h3>Vòng {round}</h3>{Object.entries(notes).map(([id, note]) => <p key={id}>{names.find(p => p.id === id)?.name} · {note}</p>)}</div>)}</details>}
       {room.me.host && phase !== 'lobby' && <section className="panel"><Button variant="secondary" onClick={() => setShowPrivate(!showPrivate)}>{showPrivate ? 'Ẩn thông tin quản trò' : 'Hiện thông tin riêng của quản trò'}</Button>
-        {showPrivate && <><ul className="online-roster">{names.filter(p => !p.host).map(p => <li key={p.id}><strong>{p.name}</strong><span>{p.role} {p.word && `· ${p.word}`}</span></li>)}</ul>
+        {showPrivate && <><ul className="online-roster">{names.filter(p => !p.host).map(p => <li key={p.id}><strong>{p.name}</strong><span>{p.role} · {(room.hostWolf?.players.find(w=>w.id===p.id)?.alive ?? p.alive) ? 'Còn sống' : 'Đã chết'} {p.word && `· ${p.word}`}</span></li>)}</ul>
           {room.hostWolf?.discoveries.map((line, index) => <p key={index}>{line}</p>)}</>}
         <Button variant="ghost" disabled={busy || status !== 'online'} onClick={() => { if (confirm('Hủy ván hiện tại và về phòng chờ?')) void send({ type: 'reset' }); }}>Hủy ván</Button>
       </section>}
-      <details className="panel"><summary>Diễn biến</summary>{room.log.map((line, index) => <p key={index}>{line}</p>)}</details>
+      {room.gameId === 'werewolf' ? <WerewolfHistory room={room}/> : <details className="panel"><summary>Diễn biến</summary>{room.log.map((line, index) => <p key={index}>{line}</p>)}</details>}
     </>}
     <details className="panel"><summary>Mã khôi phục riêng</summary><p>Lưu mã để nhận lại đúng chỗ khi đổi thiết bị.</p><code className="recovery-code">{session.recovery}</code><Button variant="secondary" onClick={() => void copy(session.recovery)}>Sao chép mã</Button></details>
   </main>;
