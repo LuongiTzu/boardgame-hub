@@ -13,7 +13,7 @@ test('topic library, private words and Gemini preview work without exposing the 
   await expect(library).toBeVisible();await expect(page.locator('body')).toHaveClass(/spy-theme/);
   await page.getByLabel('Chủ đề cặp từ').selectOption('food');await page.getByLabel('Mức độ cặp từ').selectOption('easy');
   await expect(library.getByText('Sẽ quay trong 12 cặp theo chủ đề và mức độ đã chọn.',{exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Chọn từ trong kho',exact:true}).click();
+  await page.getByLabel('Cách chọn từ').selectOption('library');await page.getByRole('button',{name:'Chọn từ trong kho',exact:true}).click();
   await page.getByLabel('Chủ đề trong kho').selectOption('all');
   await page.getByLabel('Mức độ trong kho').selectOption('all');
   await expect(page.locator('.spy-library-table tbody tr')).toHaveCount(20);
@@ -24,12 +24,11 @@ test('topic library, private words and Gemini preview work without exposing the 
   await page.getByRole('button',{name:'Dùng cặp Phở và Bún bò',exact:true}).click();
   await expect(page.getByLabel('Cách chọn từ')).toHaveValue('custom');
   await page.getByLabel('Từ của Dân thường',{exact:true}).fill('Xôi gà');await page.getByLabel('Từ của Gián điệp',{exact:true}).fill('Cơm gà');
-  await page.getByLabel('Điểm chung (tùy chọn)').fill('Đều có gạo và thịt gà.');await page.getByLabel('Khác biệt (tùy chọn)').fill('Gạo nếp hoặc gạo tẻ.');
   await page.getByRole('button',{name:'Lưu cặp tự nhập vào kho'}).click();await expect(page.getByText('Đã lưu 1 cặp vào kho riêng trên thiết bị.')).toBeVisible();
-  await page.reload();await page.getByRole('button',{name:'Chọn từ trong kho'}).click();
+  await page.reload();await page.getByLabel('Cách chọn từ').selectOption('library');await page.getByRole('button',{name:'Chọn từ trong kho'}).click();
   await expect(page.getByRole('dialog',{name:'Chọn cặp từ trong kho'})).toContainText('Xôi gà');
   await page.getByRole('button',{name:'Đóng kho từ'}).click();
-  await page.locator('.spy-gemini summary').click();
+  await page.getByLabel('Cách chọn từ').selectOption('gemini');
   await page.getByLabel('Mô tả chủ đề').fill('món ăn từ đậu');
   await expect(page.getByLabel('Gemini API key',{exact:true})).toHaveCount(0);
   await expect(page.getByLabel('Model Gemini',{exact:true})).toHaveCount(0);
@@ -42,8 +41,8 @@ test('topic library, private words and Gemini preview work without exposing the 
   await page.getByRole('button',{name:'Tạo cặp từ bằng Gemini'}).click();
   await expect(page.locator('.spy-generated')).toContainText('Chè đậu xanh');
   expect(JSON.stringify((await settings(page)).find(row=>row.key==='spy-word-library-v1'))).not.toContain('Chè đậu xanh');
-  await page.getByRole('button',{name:'Lưu vào kho',exact:true}).click();await page.getByRole('button',{name:'Chọn từ trong kho'}).click();await expect(page.getByRole('dialog',{name:'Chọn cặp từ trong kho'})).toContainText('Chè đậu xanh');await page.getByRole('button',{name:'Đóng kho từ'}).click();
-  await page.getByRole('button',{name:'Dùng cho ván này',exact:true}).click();await expect(page.getByLabel('Từ của Dân thường',{exact:true})).toHaveValue('Chè đậu xanh');
+  await page.getByRole('button',{name:'Lưu vào kho',exact:true}).click();await page.getByLabel('Cách chọn từ').selectOption('library');await page.getByRole('button',{name:'Chọn từ trong kho'}).click();await expect(page.getByRole('dialog',{name:'Chọn cặp từ trong kho'})).toContainText('Chè đậu xanh');await page.getByRole('button',{name:'Đóng kho từ'}).click();
+  await page.getByLabel('Cách chọn từ').selectOption('gemini');await page.getByRole('button',{name:'Dùng cho ván này',exact:true}).click();await expect(page.getByLabel('Từ của Dân thường',{exact:true})).toHaveValue('Chè đậu xanh');
   await page.setViewportSize({width:320,height:720});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await library.screenshot({path:'test-results/spy-library-mobile.png'});
   await page.evaluate(()=>new Promise<void>(resolve=>{
@@ -51,7 +50,7 @@ test('topic library, private words and Gemini preview work without exposing the 
       tx.objectStore('settings').put({key:'spy-gemini-settings-v1',value:{apiKey:'legacy-test-key'}});
       tx.oncomplete=()=>{db.close();resolve();};};
   }));
-  await page.reload();await page.locator('.spy-gemini summary').click();
+  await page.reload();await page.getByLabel('Cách chọn từ').selectOption('gemini');
   await page.getByLabel('Mô tả chủ đề').fill('món ăn từ đậu');
   await expect.poll(async()=>(await settings(page)).some(row=>row.key==='spy-gemini-settings-v1')).toBe(false);
   await page.unroute('**/api/spy/words');await page.route('**/api/spy/words',route=>route.fulfill({status:429,json:{error:'Gemini đã hết quota.'}}));
@@ -63,7 +62,7 @@ test('topic library, private words and Gemini preview work without exposing the 
 test('play now validates the setup and starts with the edited pair without saving it to the library',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto('/?game=spy&mode=moderator');
-  await page.getByRole('button',{name:'Tự nhập cặp từ',exact:true}).click();
+  await page.getByLabel('Cách chọn từ').selectOption('custom');
   const play=page.getByRole('button',{name:'Chơi ngay',exact:true});
   await expect(play).toBeDisabled();
   await page.getByLabel('Số người chơi',{exact:true}).selectOption('4');
@@ -88,7 +87,7 @@ test('play now validates the setup and starts with the edited pair without savin
 for(const width of [390,1280])test(`word library scrolls continuously and searches the whole catalog at ${width}px`,async({page})=>{
   await page.setViewportSize({width,height:844});
   await page.goto('/?game=spy&mode=moderator');
-  await page.getByRole('button',{name:'Chọn từ trong kho',exact:true}).click();
+  await page.getByLabel('Cách chọn từ').selectOption('library');await page.getByRole('button',{name:'Chọn từ trong kho',exact:true}).click();
   const dialog=page.getByRole('dialog',{name:'Chọn cặp từ trong kho'});
   const scroll=dialog.getByRole('region',{name:'Danh sách cặp từ'});
   const rows=dialog.locator('tbody tr');
@@ -104,21 +103,21 @@ for(const width of [390,1280])test(`word library scrolls continuously and search
   await page.getByLabel('Chủ đề trong kho').selectOption('social');
   await expect(rows).toHaveCount(20);
   await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBe(0);
-  await dialog.getByLabel('Tìm từ').fill('Người yêu trong mơ');
+  await dialog.getByLabel('Tìm từ').fill('Tình trong mơ');
   await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText('Người yêu trên mạng');
+  await expect(rows).toContainText('Tình trên mạng');
   await dialog.getByLabel('Tìm từ').fill('không có cặp từ này xyz');
   await expect(rows).toHaveCount(0);
   await expect(dialog.getByText('Không có cặp phù hợp. Đổi bộ lọc hoặc thêm cặp mới.')).toBeVisible();
-  await dialog.getByLabel('Tìm từ').fill('Người yêu trong mơ');
-  await dialog.getByRole('button',{name:'Dùng cặp Người yêu trong mơ và Người yêu trên mạng',exact:true}).click();
-  await expect(page.getByLabel('Từ của Dân thường',{exact:true})).toHaveValue('Người yêu trong mơ');
-  await page.getByRole('button',{name:'Chọn từ trong kho',exact:true}).click();
+  await dialog.getByLabel('Tìm từ').fill('Tình trong mơ');
+  await dialog.getByRole('button',{name:'Dùng cặp Tình trong mơ và Tình trên mạng',exact:true}).click();
+  await expect(page.getByLabel('Từ của Dân thường',{exact:true})).toHaveValue('Tình trong mơ');
+  await page.getByLabel('Cách chọn từ').selectOption('library');await page.getByRole('button',{name:'Chọn từ trong kho',exact:true}).click();
   await dialog.getByLabel('Tìm từ').fill('');
   await expect(rows).toHaveCount(20);
   await page.keyboard.press('Escape');
   await expect(dialog).not.toBeVisible();
-  await page.getByRole('button',{name:'Chọn từ trong kho',exact:true}).click();
+  await page.getByLabel('Cách chọn từ').selectOption('library');await page.getByRole('button',{name:'Chọn từ trong kho',exact:true}).click();
   await expect(rows).toHaveCount(20);
 });
 

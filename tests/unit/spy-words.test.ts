@@ -9,7 +9,7 @@ describe('Undercover word library and clue notes',()=>{
   it('has unique, explained pairs in every topic and difficulty',()=>{
     expect(builtInSpyWords).toHaveLength(337);
     expect(new Set(builtInSpyWords.map(pairSignature)).size).toBe(337);
-    for(const pair of builtInSpyWords){expect(validWordPair(pair)).toBe(true);expect(pair.common.length).toBeGreaterThan(15);expect(pair.difference.length).toBeGreaterThan(15);}
+    for(const pair of builtInSpyWords){expect(validWordPair(pair)).toBe(true);expect(pair.first.trim().split(/\s+/u).length).toBeLessThanOrEqual(3);expect(pair.second.trim().split(/\s+/u).length).toBeLessThanOrEqual(3);}
     for(const topic of Object.keys(wordTopics) as (keyof typeof wordTopics)[])
       for(const level of Object.keys(wordLevels) as (keyof typeof wordLevels)[]){
         const added={food:7,daily:22,travel:0,work:9,fun:0,social:11};

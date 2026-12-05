@@ -51,8 +51,17 @@
 .private-card-wolf h2 { color: var(--role-accent, #8fd6ff); }
 .private-card-copy p { margin: 8px 0; line-height: 1.4; }
 .private-card-copy small { display: block; margin-top: 8px; font-style: italic; }
+.private-card-notes h3 { font-family:'Nunito Sans Variable',sans-serif;font-size:.9rem;color:#9fc4dc;margin:14px 0 6px; }
+.private-card-notes p { font-size:.85rem; }
 .private-card-spy { background: #281b13 url('/spy.jpg') center/cover; padding: 0; }
 .private-card-spy .private-card-copy { background: #1b120bea; }
+.private-card-spy .private-card-copy { min-height: 100%; display: flex; flex-direction: column; justify-content: center; }
+.private-card-spy .private-card-copy h2 { font-size: clamp(2.5rem, 10vw, 3.4rem); line-height: 1.15; margin: auto 0; overflow-wrap: anywhere; }
+.private-card-spy .private-card-copy p, .private-card-spy .private-card-copy small { font-size: .8rem; }
+.online-allies h3, .online-allies h4 { font-family: 'Bungee', sans-serif; font-size: .85rem; letter-spacing: .06em; color: #9fc4dc; }
+.online-allies li, .online-allies strong { font-family: 'Nunito Sans Variable', sans-serif; font-size: 1.25rem; font-weight: 800; }
+.online-action .target { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.online-target-voters { align-self: flex-end; margin-top: auto; text-align: right; font-size: .7rem; line-height: 1.3; font-weight: 400; position: relative; z-index: 2; }
 .online-save-target { min-height: 64px; display: flex; align-items: center; margin: 12px 0; }
 .online-choice-stats { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 16px; }
 .online-vote-tally { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 24px; }

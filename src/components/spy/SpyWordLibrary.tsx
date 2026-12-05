@@ -11,10 +11,10 @@ const libraryKey='spy-word-library-v1';
 const batchSize=20;
 export function SpyWordLibrary({setup,onChange,onPlay,playError,playDisabled=false}:{setup:SpySetup;onChange:(setup:SpySetup)=>void;onPlay:(setup:SpySetup)=>void;playError?:string;playDisabled?:boolean}) {
   const [privateWords,setPrivateWords]=useState<SpyWordPair[]>([]),[loaded,setLoaded]=useState(false);
-  const [visible,setVisible]=useState(false),[query,setQuery]=useState(''),[visibleCount,setVisibleCount]=useState(batchSize);
+  const [visible,setVisible]=useState(setup.wordMode==='custom'),[query,setQuery]=useState(''),[visibleCount,setVisibleCount]=useState(batchSize);
   const [libraryOpen,setLibraryOpen]=useState(false);
   const libraryScroll=useRef<HTMLDivElement>(null),loadMore=useRef<HTMLDivElement>(null);
-  const [common,setCommon]=useState(''),[difference,setDifference]=useState('');
+  const [method,setMethod]=useState(setup.wordMode==='custom'?'custom':'random');
   const [message,setMessage]=useState(''),[error,setError]=useState('');
   const [count,setCount]=useState(5),[extra,setExtra]=useState('');
   const [busy,setBusy]=useState(false),[saving,setSaving]=useState(false),[generated,setGenerated]=useState<SpyWordPair[]>([]);
@@ -67,8 +67,8 @@ export function SpyWordLibrary({setup,onChange,onPlay,playError,playDisabled=fal
   },[libraryOpen,hasMore,visibleCount,filtered]);
   const usePair=(pair:SpyWordPair)=>{
     const current=latest.current.setup;latest.current.onChange({...current,wordMode:'custom',wordPreview:undefined,civilianWord:pair.first,spyWord:pair.second});
-    setCommon(pair.common);setDifference(pair.difference);setMessage(`Đã chọn “${pair.first} / ${pair.second}” cho ván tiếp theo.`);
-    libraryDialog.current?.close();setVisible(true);
+    setMessage(`Đã chọn “${pair.first} / ${pair.second}” cho ván tiếp theo.`);
+    libraryDialog.current?.close();setVisible(true);setMethod('custom');
     requestAnimationFrame(()=>{if(customEditor.current)customEditor.current.open=true;});
   };
   const rollWords=()=>{
@@ -82,7 +82,7 @@ export function SpyWordLibrary({setup,onChange,onPlay,playError,playDisabled=fal
     const current=latest.current.setup;
     onChange({...current,wordMode:'custom',wordPreview:undefined,
       civilianWord:current.wordPreview?.civilian??current.civilianWord,spyWord:current.wordPreview?.spy??current.spyWord});
-    setVisible(true);
+    setVisible(true);setMethod('custom');
     requestAnimationFrame(()=>{if(customEditor.current)customEditor.current.open=true;customInput.current?.scrollIntoView({block:'center'});customInput.current?.focus({preventScroll:true});});
   };
   const savePairs=async(pairs:SpyWordPair[])=>{
@@ -100,8 +100,8 @@ export function SpyWordLibrary({setup,onChange,onPlay,playError,playDisabled=fal
     finally{if(live.current)setSaving(false);}
   };
   const addCustom=()=>{
-    const pair:SpyWordPair={id:crypto.randomUUID(),first:setup.civilianWord.trim(),second:setup.spyWord.trim(),topic:topic==='all'?'daily':topic,level:level==='all'?'medium':level,common:common.trim(),difference:difference.trim(),source:'custom'};
-    if(!validWordPair(pair)){setError('Nhập hai từ khác nhau, mỗi từ tối đa 80 ký tự.');return;}
+    const pair:SpyWordPair={id:crypto.randomUUID(),first:setup.civilianWord.trim(),second:setup.spyWord.trim(),topic:topic==='all'?'daily':topic,level:level==='all'?'medium':level,source:'custom'};
+    if(!validWordPair(pair)){setError('Nhập hai từ khác nhau, mỗi từ tối đa 3 tiếng.');return;}
     void savePairs([pair]);
   };
   const generate=async()=>{
@@ -125,19 +125,18 @@ export function SpyWordLibrary({setup,onChange,onPlay,playError,playDisabled=fal
     <p>Hai từ cần đủ điểm chung để trà trộn, nhưng khác biệt đủ rõ để suy luận. Kho có sẵn {builtInSpyWords.length} cặp, dùng được offline.</p>
     <div className="spy-word-filters"><label>Chủ đề<select aria-label="Chủ đề cặp từ" value={topic} onChange={e=>syncPool(privateWords,{wordTopic:e.target.value as WordTopic|'all'})}><option value="all">Tất cả chủ đề</option>{Object.entries(wordTopics).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
       <label>Mức độ / phong cách<select aria-label="Mức độ cặp từ" value={level} onChange={e=>syncPool(privateWords,{wordLevel:e.target.value as WordLevel|'all'})}><option value="all">Tất cả mức độ</option>{Object.entries(wordLevels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label></div>
-    <label>Cách chọn từ<select aria-label="Cách chọn từ" value={setup.wordMode} onChange={e=>{if(e.target.value==='custom')editWords();else onChange({...setup,wordMode:'random',wordPreview:undefined});}}><option value="random">Ngẫu nhiên theo bộ lọc</option><option value="custom">Quản trò chọn / tự nhập</option></select></label>
+    <label>Cách chọn từ<select aria-label="Cách chọn từ" value={method} onChange={e=>{setMethod(e.target.value);if(e.target.value==='custom')editWords();else if(e.target.value==='random')onChange({...setup,wordMode:'random',wordPreview:undefined});}}><option value="random">Ngẫu nhiên theo bộ lọc</option><option value="library">Chọn trong kho</option><option value="custom">Tự nhập / chỉnh sửa</option><option value="gemini">Tạo bằng Gemini</option></select></label>
     <p className="small-note">{setup.wordMode==='random'?`Sẽ quay trong ${eligible.length} cặp theo chủ đề và mức độ đã chọn.`:'Sẽ dùng đúng hai từ đã chuẩn bị cho hai phe.'}</p>
-    {setup.wordMode==='random'&&<Button disabled={!loaded||!eligible.length} onClick={rollWords}><Shuffle size={18}/>{setup.wordPreview?'Quay lại cặp khác':'Quay cặp từ'}</Button>}
+    {method==='random'&&<Button disabled={!loaded||!eligible.length} onClick={rollWords}><Shuffle size={18}/>{setup.wordPreview?'Quay lại cặp khác':'Quay cặp từ'}</Button>}
     {setup.wordMode==='random'&&setup.wordPreview&&<SpyWordPreview words={setup.wordPreview}/>}
     {setup.wordMode==='custom'&&<SpyWordPreview words={{civilian:setup.civilianWord,spy:setup.spyWord}}/>}
     <div className="spy-word-tools">
-      <Button variant="secondary" onClick={()=>{setVisible(true);libraryDialog.current?.showModal();setLibraryOpen(true);}}><Eye size={18}/>Chọn từ trong kho</Button>
-      <Button variant="secondary" onClick={editWords}>Tự nhập cặp từ</Button>
-      <Button variant="secondary" onClick={()=>{if(geminiPanel.current){geminiPanel.current.open=true;geminiPanel.current.scrollIntoView({block:'start',behavior:'smooth'});}}}><Sparkles size={18}/>Tạo từ mới bằng Gemini</Button>
+      {method==='library'&&<Button variant="secondary" onClick={()=>{setVisible(true);libraryDialog.current?.showModal();setLibraryOpen(true);}}><Eye size={18}/>Chọn từ trong kho</Button>}
+
+
     </div>
-    {visible&&<details ref={customEditor} className="spy-custom-editor"><summary>Tự nhập / chỉnh sửa cặp từ</summary>
-      <h4>Tự nhập hoặc chỉnh cặp đang chọn</h4><div className="spy-word-pair"><label>Từ của Dân thường<input ref={customInput} maxLength={80} value={setup.civilianWord} onChange={e=>{onChange({...setup,wordMode:'custom',wordPreview:undefined,civilianWord:e.target.value});setCommon('');setDifference('');}}/></label><label>Từ của Gián điệp<input maxLength={80} value={setup.spyWord} onChange={e=>{onChange({...setup,wordMode:'custom',wordPreview:undefined,spyWord:e.target.value});setCommon('');setDifference('');}}/></label></div>
-      <div className="spy-word-pair"><label>Điểm chung (tùy chọn)<input maxLength={300} value={common} onChange={e=>setCommon(e.target.value)}/></label><label>Khác biệt (tùy chọn)<input maxLength={300} value={difference} onChange={e=>setDifference(e.target.value)}/></label></div>
+    {visible&&method==='custom'&&<details open ref={customEditor} className="spy-custom-editor"><summary>Tự nhập / chỉnh sửa cặp từ</summary>
+      <h4>Tự nhập hoặc chỉnh cặp đang chọn</h4><div className="spy-word-pair"><label>Từ của Dân thường<input ref={customInput} maxLength={80} value={setup.civilianWord} onChange={e=>{onChange({...setup,wordMode:'custom',wordPreview:undefined,civilianWord:e.target.value});}}/></label><label>Từ của Gián điệp<input maxLength={80} value={setup.spyWord} onChange={e=>{onChange({...setup,wordMode:'custom',wordPreview:undefined,spyWord:e.target.value});}}/></label></div>
       <div className="spy-actions"><Button variant="secondary" disabled={!loaded||saving} onClick={addCustom}>Lưu cặp tự nhập vào kho</Button><Button disabled={playDisabled||!!playError} onClick={()=>onPlay({...setup,wordMode:'custom',wordPreview:undefined})}><Play size={18}/>Chơi ngay</Button></div>
       {playError&&<p className="small-note">{playError}</p>}
       <p className="small-note">Cặp tự nhập lưu theo bộ lọc; nếu chọn “Tất cả”, mặc định là Đời sống · Trung bình.</p>
@@ -147,22 +146,23 @@ export function SpyWordLibrary({setup,onChange,onPlay,playError,playDisabled=fal
       <div className="spy-library-controls"><label>Tìm từ<input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Nhập một từ khóa…"/></label>
       <label>Chủ đề<select aria-label="Chủ đề trong kho" value={topic} onChange={e=>changeFilter({wordTopic:e.target.value as WordTopic|'all'})}><option value="all">Tất cả chủ đề</option>{Object.entries(wordTopics).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label>
       <label>Mức độ<select aria-label="Mức độ trong kho" value={level} onChange={e=>changeFilter({wordLevel:e.target.value as WordLevel|'all'})}><option value="all">Tất cả mức độ</option>{Object.entries(wordLevels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label></div>
-      <div ref={libraryScroll} className="spy-library-scroll" tabIndex={0} role="region" aria-label="Danh sách cặp từ"><table className="spy-library-table"><thead><tr><th>Cặp từ</th><th>Chủ đề</th><th>Mức độ</th><th>Điểm chung</th><th>Khác biệt</th><th>Chọn</th></tr></thead><tbody>{filtered.slice(0,visibleCount).map(pair=>{
+      <div ref={libraryScroll} className="spy-library-scroll" tabIndex={0} role="region" aria-label="Danh sách cặp từ"><table className="spy-library-table"><thead><tr><th>Cặp từ</th><th>Chọn</th></tr></thead><tbody>{filtered.slice(0,visibleCount).map(pair=>{
         const selected=setup.wordMode==='custom'&&setup.civilianWord===pair.first&&setup.spyWord===pair.second;
-        return <tr key={pair.id} className={selected?'is-selected':''}><td data-label="Cặp từ"><strong>{pair.first} ↔ {pair.second}</strong><small>{pair.source==='built-in'?'Có sẵn':pair.source==='gemini'?'Gemini':'Tự nhập'}</small></td><td data-label="Chủ đề">{wordTopics[pair.topic]}</td><td data-label="Mức độ">{wordLevels[pair.level]}</td><td data-label="Điểm chung">{pair.common||'Chưa ghi.'}</td><td data-label="Khác biệt">{pair.difference||'Chưa ghi.'}</td><td data-label="Thao tác"><Button size="sm" aria-pressed={selected} onClick={()=>usePair(pair)} aria-label={`Dùng cặp ${pair.first} và ${pair.second}`}>{selected?'Đang chọn':'Chọn'}</Button>{pair.source!=='built-in'&&<Button size="sm" variant="ghost" disabled={saving} onClick={async()=>{setSaving(true);try{const next=wordsRef.current.filter(p=>p.id!==pair.id);await db.settings.put({key:libraryKey,value:next});wordsRef.current=next;setPrivateWords(next);syncPool(next);}catch{setError('Không xóa được cặp từ.');}finally{setSaving(false);}}}>Xóa</Button>}</td></tr>;
+        return <tr key={pair.id} className={selected?'is-selected':''}><td data-label="Cặp từ"><strong>{pair.first} ↔ {pair.second}</strong><small>{pair.source==='built-in'?'Có sẵn':pair.source==='gemini'?'Gemini':'Tự nhập'}</small></td><td data-label="Thao tác"><Button size="sm" aria-pressed={selected} onClick={()=>usePair(pair)} aria-label={`Dùng cặp ${pair.first} và ${pair.second}`}>{selected?'Đang chọn':'Chọn'}</Button>{pair.source!=='built-in'&&<Button size="sm" variant="ghost" disabled={saving} onClick={async()=>{setSaving(true);try{const next=wordsRef.current.filter(p=>p.id!==pair.id);await db.settings.put({key:libraryKey,value:next});wordsRef.current=next;setPrivateWords(next);syncPool(next);}catch{setError('Không xóa được cặp từ.');}finally{setSaving(false);}}}>Xóa</Button>}</td></tr>;
       })}</tbody></table>{hasMore&&<div ref={loadMore} className="spy-library-more"><Button variant="secondary" onClick={()=>setVisibleCount(count=>Math.min(count+batchSize,filtered.length))}>Xem thêm cặp từ</Button></div>}</div>
       {!filtered.length&&<p>Không có cặp phù hợp. Đổi bộ lọc hoặc thêm cặp mới.</p>}
       <p className="small-note" role="status">Đang hiển thị {shownCount}/{filtered.length} cặp{hasMore?' · Cuộn xuống để xem thêm.':filtered.length?' · Đã hiển thị tất cả.':''}</p>
     </dialog>
-    <details ref={geminiPanel} className="spy-gemini"><summary><Sparkles size={18}/> Gemini · Tạo cặp từ ngoài kho</summary>
+    <details hidden={method!=='gemini'} open ref={geminiPanel} className="spy-gemini"><summary><Sparkles size={18}/> Gemini · Tạo cặp từ ngoài kho</summary>
       <p>Mô tả chủ đề bạn muốn chơi. Gemini sẽ tạo một danh sách cặp từ để bạn chọn. Không gửi tên người chơi hay ghi chú ván.</p>
       <label>Mô tả chủ đề<input maxLength={300} value={extra} onChange={e=>setExtra(e.target.value)} placeholder="Ví dụ: tình yêu, hẹn hò và những tình huống hài hước"/></label>
       <div className="spy-word-filters"><label>Phong cách<select aria-label="Mức độ Gemini" value={level} onChange={e=>changeFilter({wordLevel:e.target.value as WordLevel|'all'})}><option value="all">Bất kỳ</option>{Object.entries(wordLevels).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label><label>Số cặp muốn tạo<input type="number" min={1} max={10} value={count} onChange={e=>setCount(Number(e.target.value))}/></label></div>
       <p className="small-note">Cần mạng để tạo từ mới. Kho có sẵn và các cặp đã lưu vẫn dùng được offline.</p>
       <Button disabled={busy||!online||!loaded} onClick={()=>void generate()}><Sparkles size={18}/>{busy?'Đang nhờ Gemini…':'Tạo cặp từ bằng Gemini'}</Button>{busy&&<Button variant="ghost" onClick={()=>controller.current?.abort()}>Dừng tạo</Button>}
       {!online&&<p>Đang offline. Hãy dùng kho từ hoặc tự nhập.</p>}
-      {generated.length>0&&<div className="spy-generated"><h4>Danh sách Gemini đề xuất · Chọn một cặp</h4><div className="spy-library-scroll"><table className="spy-library-table"><thead><tr><th>Cặp từ</th><th>Điểm chung</th><th>Khác biệt</th><th>Chọn</th></tr></thead><tbody>{generated.map(pair=><tr key={pair.id}><td data-label="Cặp từ"><strong>{pair.first} ↔ {pair.second}</strong></td><td data-label="Điểm chung">{pair.common}</td><td data-label="Khác biệt">{pair.difference}</td><td data-label="Thao tác"><Button onClick={()=>usePair(pair)}>Dùng cho ván này</Button><Button size="sm" variant="secondary" disabled={saving||all.some(p=>pairSignature(p)===pairSignature(pair))} onClick={()=>void savePairs([pair])}>Lưu vào kho</Button></td></tr>)}</tbody></table></div></div>}
+      {generated.length>0&&<div className="spy-generated"><h4>Danh sách Gemini đề xuất · Chọn một cặp</h4><div className="spy-library-scroll"><table className="spy-library-table"><thead><tr><th>Cặp từ</th><th>Chọn</th></tr></thead><tbody>{generated.map(pair=><tr key={pair.id}><td data-label="Cặp từ"><strong>{pair.first} ↔ {pair.second}</strong></td><td data-label="Thao tác"><Button onClick={()=>usePair(pair)}>Dùng cho ván này</Button><Button size="sm" variant="secondary" disabled={saving||all.some(p=>pairSignature(p)===pairSignature(pair))} onClick={()=>void savePairs([pair])}>Lưu vào kho</Button></td></tr>)}</tbody></table></div></div>}
     </details>
+    {method!=='custom'&&<Button disabled={playDisabled||!!playError} onClick={()=>onPlay(setup)}><Play size={18}/>Chơi ngay</Button>}
     {message&&<p className="spy-library-message" role="status">{message}</p>}{error&&<p className="notice" role="alert">{error}</p>}
   </section>;
 }

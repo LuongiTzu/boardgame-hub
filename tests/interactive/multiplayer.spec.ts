@@ -34,6 +34,7 @@ function nextTurn(state:OnlineView,host:Seat,seats:Seat[]):Turn{
     }else if(state.phase==='white-guess'&&state.speaker){id=state.speaker;action='guess';}
     else if(state.phase==='clues'&&state.speaker&&!state.clueNotes?.[state.round]?.[state.speaker]){id=state.speaker;action='clue';}
     else if(['night','vote'].includes(state.phase)){
+      // Once every actor submits, return to the host to close eyes and call the named next role.
       const pending=seats.find(s=>!state.choices?.[s.session.playerId]&&onlineTask({phase:state.phase,players:state.players,wolf:state.hostWolf,spy:state.hostSpy},s.session.playerId));
       if(pending){id=pending.session.playerId;action='choice';}
     }
@@ -70,6 +71,7 @@ async function perform(turn:Turn,state:OnlineView){
   }else if(turn.action==='choice'){
     const task=onlineTask({phase:state.phase,players:state.players,wolf:state.hostWolf,spy:state.hostSpy},turn.seat.session.playerId)!;
     const picker=page.locator('.online-action');
+    await expect(picker).toHaveCount(1);
     const potion=task.kinds?.includes('save')?'save':task.kinds?.includes('poison')?'poison':undefined;
     if((task.kinds&&!potion)||(potion!=='save'&&task.targets.length<task.count)){await picker.getByRole('button',{name:'Bỏ lượt / Phiếu trắng',exact:true}).click();return;}
     if(potion)await picker.getByLabel('Chọn bình thuốc').selectOption(potion);
@@ -80,13 +82,13 @@ async function perform(turn:Turn,state:OnlineView){
     if(state.gameId==='spy')await click('Quay cặp từ');
     await click('Chia vai & bắt đầu');
   }else if(state.phase==='deal')await click('Bắt đầu lượt chơi');
-  else if(state.phase==='clues')await click('Đã nói · Người tiếp theo');
+  else if(state.phase==='clues')await page.getByTestId('advance-phase').click();
   else if(state.phase==='vote'&&state.gameId==='spy'){
     const selected=targets(state,state.players.filter(p=>!p.host&&p.alive).map(p=>p.id),state.quota);
     const panel=page.locator('section').filter({has:page.getByRole('heading',{name:`Chọn ${state.quota} người để loại`,exact:true})});
     for(const id of selected){const name=state.players.find(p=>p.id===id)!.name;await panel.locator(':scope > .mod-targets button').filter({hasText:`${name} ·`}).click();}
     await click('Chốt người bị loại');
-  }else await click(/^(Chốt lượt & tiếp tục|Chốt theo số đông & tiếp tục)$/);
+  }else await page.getByTestId('advance-phase').click();
 }
 
 for(const game of ['spy','werewolf'] as const)test(`${game}: bàn test nhiều người chơi`,async({browser,baseURL},info)=>{
@@ -117,13 +119,14 @@ for(const game of ['spy','werewolf'] as const)test(`${game}: bàn test nhiều n
     const lobby=await view(host);
     expect(lobby.me.host).toBe(true);
     expect(lobby.players.filter(p=>!p.host)).toHaveLength(playerCount);
-    if(automatic&&game==='werewolf'){
+    if(game==='werewolf'){
       await host.page.bringToFront();
       // Villagers are calculated by the host UI.
       for(const role of allRoles.filter(role=>role!=='villager')){
         await host.page.getByLabel(`Số ${roleLabel[role]}`,{exact:true}).fill(String(automaticWolfRoles[role]??0));
       }
       await expect(host.page.getByLabel('Số Dân làng',{exact:true})).toHaveValue('1');
+      await expect(host.page.getByRole('button',{name:'Chia vai & bắt đầu',exact:true})).toBeEnabled();
     }
     if(automatic&&game==='spy'){
       await host.page.bringToFront();

@@ -7,10 +7,11 @@ import type { Session } from '../../lib/db';
 import { Button } from '../ui/button';
 import { OnlineSetup } from './OnlineSetup';
 import { PrivateCard } from './PrivateCard';
+import { MemeReactions, MemeCard } from './MemeReactions';
 import { bell } from '../spy/SpyTimer';
 import { TargetEffect } from '../werewolf/TargetEffect';
 import { roleThemeStyle } from '../werewolf/RoleVisual';
-import { slotRole } from '../../../shared/games/werewolf-moderator';
+import { slotRole, roleLabel } from '../../../shared/games/werewolf-moderator';
 import './online.css';
 
 type Send = (command: Omit<OnlineCommand, 'id' | 'phaseId'>) => Promise<void>;
@@ -26,7 +27,7 @@ function HostClueNote({ player, value, blocked, send }: { player: OnlineView['pl
 }
 
 function ActionPicker({ task, blocked, submitted, onSubmit }: {
-  task: NonNullable<OnlineView['task']> & { names: OnlineView['players'] }; blocked: boolean;
+  task: NonNullable<OnlineView['task']> & { names: OnlineView['players']; votes?:OnlineView['votesByTarget'] }; blocked: boolean;
   submitted?: OnlineView['choice']; onSubmit: (targets: string[], kind?: string) => void;
 }) {
   const [selected, setSelected] = useState<string[]>(submitted?.targets ?? []);
@@ -39,14 +40,15 @@ function ActionPicker({ task, blocked, submitted, onSubmit }: {
     (kind==='save'||selected.every(id=>submitted.targets.includes(id)));
   return <div className="online-action mod-shell mod-flat" style={task.effectRole ? roleThemeStyle(task.effectRole) : undefined}><h3>{task.label}</h3>
     {task.hint && <p>{task.hint}</p>}
-    {submitted && <p role="status">Đã ghi nhận {submitted.targets.map(id => task.names.find(p => p.id === id)?.name).join(', ') || (submitted.kind === 'save' ? 'Bình cứu' : 'Bỏ lượt')}.{(task.effectRole==='wolf'||task.label==='BỎ PHIẾU')&&' Phiếu đã gửi thành công. Đang chờ quản trò chốt lượt; bạn có thể đổi lựa chọn trước khi chốt.'}</p>}
+    {submitted && <p role="status">Đã ghi nhận {submitted.targets.map(id => task.names.find(p => p.id === id)?.name).join(', ') || (submitted.kind === 'save' ? 'Bình cứu' : 'Bỏ lượt')}.{(task.effectRole==='wolf'||task.label==='BỎ PHIẾU')&&' Phiếu đã gửi thành công. Đang chờ quản trò chốt lượt; bạn có thể đổi lựa chọn trước khi chốt.'}{task.effectRole && ' Hãy xem xong kết quả riêng, nhắm mắt và chờ quản trò.'}</p>}
     {task.kinds && <label>Chọn bình thuốc<select value={kind ?? ''} onChange={e => { setKind(e.target.value); setSelected([]); }}>
       {task.kinds.map(value => <option key={value} value={value}>{value === 'save' ? 'CỨU' : 'ĐỘC'}</option>)}</select></label>}
     {kind === 'save' && <div className="target selected has-target-fx online-save-target"><span>Cứu người bị Sói cắn đêm nay</span><TargetEffect role="witch" potion="save"/></div>}
     {kind !== 'save' && <div className="mod-targets">{task.targets.map(id => <button type="button" key={id} disabled={blocked}
-      aria-pressed={selected.includes(id)} className={`target ${task.effectRole ? 'has-target-fx' : ''} ${selected.includes(id) ? 'selected' : ''}`}
+      aria-label={task.names.find(p=>p.id===id)?.name} aria-pressed={selected.includes(id)} className={`target ${task.effectRole ? 'has-target-fx' : ''} ${selected.includes(id) ? 'selected' : ''}`}
       onClick={() => setSelected(current => current.includes(id) ? current.filter(x => x !== id) : task.count === 1 ? [id] : current.length < task.count ? [...current, id] : current)}>
       <span>{task.names.find(p => p.id === id)?.name}</span>
+      {!!task.votes?.[id]?.length&&<small className="online-target-voters">{task.votes[id].map(voter=>task.names.find(p=>p.id===voter)?.name).filter(Boolean).join(', ')}</small>}
       {task.effectRole && selected.includes(id) && <TargetEffect key={`${task.effectRole}:${kind}`} role={task.effectRole} potion={kind === 'save' ? 'save' : 'poison'}/>}
       </button>)}</div>}
     <div className="spy-actions"><Button disabled={blocked || sameChoice || (kind !== 'save' && selected.length !== task.count)} onClick={() => onSubmit(kind === 'save' ? [] : selected, kind)}>Xác nhận lựa chọn</Button>
@@ -103,7 +105,7 @@ function RoomClock({ room, send, blocked }: { room: OnlineView; send: Send; bloc
       <div className="spy-actions"><Button disabled={blocked || duration < 1 || duration > 3600} onClick={() => { enableSound(); void send({ type: 'timer', seconds: duration }); }}>Bắt đầu đếm giờ</Button>
         <Button variant="secondary" disabled={blocked} onClick={() => void send({ type: 'timer', seconds: 0 })}>Reset</Button></div></>}
     {!sound && <Button variant="ghost" onClick={enableSound}>Bật chuông trên máy này</Button>}
-    <p>Hết giờ vẫn chờ quản trò chốt lượt.</p>
+    <p>Đồng hồ chỉ nhắc thời gian. Hết giờ không tự bỏ lượt; quản trò có thể gia hạn hoặc dùng nút kết thúc bước bên dưới.</p>
   </section>;
 }
 
@@ -123,10 +125,10 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
     document.body.dataset.game = session.gameId ?? 'werewolf';
     return () => { delete document.body.dataset.game; };
   }, [session.gameId]);
-  useEffect(() => { setText(''); setEliminated([]); setWolfOverride([]); setShowCard(false); step.current?.scrollIntoView({ block: 'start', behavior: 'instant' }); }, [room?.phaseId]);
+  useEffect(() => { setText(''); setEliminated([]); setWolfOverride([]); setShowCard(false); setPrivateResult(''); resultDialog.current?.close(); step.current?.scrollIntoView({ block: 'start', behavior: 'instant' }); }, [room?.phaseId]);
   useEffect(() => {
     if (!room) return;
-    if (previousMessages.current !== undefined && room.messages.length > previousMessages.current)
+    if (previousMessages.current !== undefined && room.messages.length > previousMessages.current && (room.gameId !== 'werewolf' || (room.phase === 'night' && room.task)))
       setPrivateResult(room.messages.at(-1)!);
     previousMessages.current = room.messages.length;
     setPrivateResultCount(room.messages.length);
@@ -137,11 +139,12 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
   }, [privateResult]);
   useEffect(() => {
     const hide = () => {
-      if (document.hidden) { setShowPrivate(false); resultDialog.current?.close(); }
+      if (document.hidden) { setShowPrivate(false); setShowCard(false); resultDialog.current?.close(); }
       else if(privateResult)resultDialog.current?.showModal();
     };
-    document.addEventListener('visibilitychange', hide);
-    return () => document.removeEventListener('visibilitychange', hide);
+    const blur=()=>{setShowCard(false);setShowPrivate(false);resultDialog.current?.close();};
+    window.addEventListener('blur',blur);document.addEventListener('visibilitychange', hide);
+    return () => {window.removeEventListener('blur',blur);document.removeEventListener('visibilitychange', hide);};
   }, [privateResult]);
   const copy = async (value: string) => {
     try { await navigator.clipboard.writeText(value); setCopyMessage('Đã sao chép.'); }
@@ -153,6 +156,14 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
   const phase = room?.phase;
   const wolfTurn = phase === 'night' && room?.hostWolf && slotRole(room.hostWolf) === 'wolf';
   const wolfTargets = wolfTurn ? [...new Set((room.actors ?? []).flatMap(id => onlineTask({ phase: room.phase, wolf: room.hostWolf, players: names }, id)?.targets ?? []))] : [];
+  const transition=room?.nightTransition;
+  const nextDestination=transition?.next ? `Gọi ${roleLabel[transition.next]}` : 'Công bố buổi sáng';
+  const nextNightLabel=transition ? `${transition.current==='wolf'?'Chốt phiếu Sói':`${roleLabel[transition.current]} đã nhắm mắt`} · ${nextDestination}` : '';
+  const confirmNight=()=>{
+    const pending=room?.players.filter(p=>room.actors?.includes(p.id)&&!room.choices?.[p.id]).map(p=>p.name)??[];
+    const note=pending.length?`${pending.join(', ')} chưa gửi. Bỏ lượt những người này và ${nextDestination.toLocaleLowerCase('vi')}?`:`Đã nhắc ${transition?roleLabel[transition.current]:'người chơi'} nhắm mắt. ${nextDestination}?`;
+    return confirm(note+(wolfTurn?' Phiếu Sói hòa cao nhất sẽ chọn ngẫu nhiên.':''));
+  };
   const canSpeak = phase === 'clues' && (room?.me.host || room?.speaker === room?.me.id);
   const canGuess = phase === 'white-guess' && (room?.me.host || room?.speaker === room?.me.id);
   const tally: Record<string, number> = {};
@@ -176,12 +187,8 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
     {status !== 'online' && <div className="notice">Đang giữ chỗ và lượt của bạn.<Button variant="secondary" onClick={retry}>Kết nối lại</Button></div>}
     {room && <>
       <h2 ref={step} tabIndex={-1} className="online-phase">{room.phaseLabel}{room.round > 0 && ` · ${room.round}`}</h2>
-      {phase==='night'&&!room.me.host&&room.nightAllies&&(room.nightAllies.wolves.length>0||room.nightAllies.lover)&&<section className="panel" aria-label="Đồng minh của bạn"><h3>Đồng minh đêm nay</h3>
-        {room.nightAllies.wolves.length>0&&<><h4>Đồng đội Sói</h4><ul>{room.nightAllies.wolves.map(p=><li key={p.id}>{p.name}{!p.alive?' · Đã loại':''}</li>)}</ul></>}
-        {room.nightAllies.lover&&<p>Cupid ghép đôi bạn với <strong>{room.nightAllies.lover.name}</strong>{!room.nightAllies.lover.alive?' · Đã loại':''}.</p>}
-        <p className="small-note">Thông tin riêng của bạn. Giữ bí mật với người khác.</p>
-      </section>}
-      {!room.me.alive && <p className="notice">Bạn đã bị loại. Tiếp tục theo dõi ván và giữ bí mật của mình.</p>}
+      {room.gameId === 'werewolf' && <MemeReactions room={room} blocked={busy || status !== 'online'} send={send}/>}
+      {room.gameId !== 'werewolf' && !room.me.alive && <p className="notice">Bạn đã bị loại. Tiếp tục theo dõi ván và giữ bí mật của mình.</p>}
       {room.paused && <p role="status" className="notice">{room.pauseReason === 'host-offline' ? 'Ván đang tạm dừng vì quản trò mất kết nối.' : 'Quản trò đã tạm dừng ván.'}</p>}
       {room.me.host && !['lobby','ended'].includes(room.phase) && <Button variant="secondary" disabled={busy || status !== 'online'} onClick={() => void send({ type: room.paused ? 'resume' : 'pause' })}>{room.paused ? 'Tiếp tục ván' : 'Tạm dừng ván'}</Button>}
       {phase === 'lobby' && <div className="online-lobby-layout"><aside>{roster}</aside><div>{room.me.host ? <OnlineSetup room={room} blocked={blocked} send={send}/> : <p>Chờ quản trò chuẩn bị và chia vai.</p>}</div></div>}
@@ -200,25 +207,26 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
         {phase === 'clues' && room.me.host && <div className="online-clue-notes"><p>Nhập gợi ý cho bất kỳ ai trong vòng {room.round}, rồi bấm Lưu cạnh tên người đó.</p>
           {names.filter(p => !p.host && p.alive).map(p => <HostClueNote key={`${room.round}:${p.id}`} player={p} value={room.clueNotes?.[room.round]?.[p.id] ?? ''} blocked={blocked} send={send}/>)}</div>}
       </section>}
-      {room.task && <ActionPicker key={room.phaseId} task={{ ...room.task, names }} submitted={room.choice}
+      {room.task && <ActionPicker key={`action:${room.phaseId}`} task={{ ...room.task, names, votes:room.votesByTarget }} submitted={room.choice}
         blocked={blocked || (phase === 'night' && room.task.label !== 'CẮN' && !!room.choice)}
         onSubmit={(targets, kind) => void send({ type: 'action', targets, kind })}/>}
-      {room.messages.length > 0 && <details className="panel"><summary>Kết quả riêng của bạn</summary>{room.messages.map((message, index) => <p key={index}>{message}</p>)}</details>}
+      {room.gameId === 'werewolf' && phase === 'vote' && room.me.alive && !room.me.host && room.choice && room.memes?.enabled !== false && <MemeCard key={`waiting:${room.phaseId}`} memeId="meme-10" caption="Đã chốt niềm tin." kind="waiting"/>}
+      {room.gameId !== 'werewolf' && room.messages.length > 0 && <details className="panel"><summary>Kết quả riêng của bạn</summary>{room.messages.map((message, index) => <p key={index}>{message}</p>)}</details>}
       {room.me.host && phase === 'night' && room.hostWolf && <section className="panel"><h3>Lựa chọn ban đêm</h3>
-        {!wolfTurn&&room.actors?.length===1&&<p className="small-note">Người chơi xác nhận hoặc bỏ lượt sẽ tự chuyển bước. Nếu họ chậm hoặc mất kết nối, bạn có thể nhập thay bên dưới, hoặc bấm Chốt lượt &amp; tiếp tục để bỏ qua.</p>}
+        {room.nightTransition&&<p className="small-note">Lượt hiện tại: {roleLabel[room.nightTransition.current]}. Nhắc {roleLabel[room.nightTransition.current]} nhắm mắt trước khi chuyển. Người chơi xác nhận hoặc bỏ lượt vẫn chờ quản trò gọi vai tiếp theo.</p>}
         <HostChoiceSummary room={room}/>
         {(room.actors ?? []).map(id => {
           const task = onlineTask({ phase: room.phase, wolf: room.hostWolf, players: names }, id);
           const choice = room.choices?.[id];
           const picked = choice ? choice.kind === 'skip' ? 'Bỏ lượt' : choice.kind === 'save' ? 'Bình cứu' : choice.targets.map(target => names.find(p => p.id === target)?.name).join(', ') : 'Chưa chọn';
           return <details key={`${room.phaseId}:${id}`}><summary>{names.find(p => p.id === id)?.name} → {picked} · {names.find(p => p.id === id)?.online ? 'Online' : 'Mất kết nối'}</summary>
-            {task && <ActionPicker task={{ ...task, names }} submitted={room.choices?.[id]} blocked={blocked || (task.label !== 'CẮN' && !!room.choices?.[id])}
+            {task && <ActionPicker task={{ ...task, names, votes:room.votesByTarget }} submitted={room.choices?.[id]} blocked={blocked || (task.label !== 'CẮN' && !!room.choices?.[id])}
               onSubmit={(targets, kind) => void send({ type: 'action', actorId: id, targets, kind })}/>}</details>;
         })}
         {wolfTurn && <details className="online-host-override"><summary>Quản trò chọn mục tiêu khác / bỏ lượt</summary>
           <div className="online-action mod-shell mod-flat"><div className="mod-targets">{wolfTargets.map(id => <button type="button" key={id} disabled={blocked} className={`target has-target-fx ${wolfOverride.includes(id) ? 'selected' : ''}`} aria-pressed={wolfOverride.includes(id)} onClick={() => setWolfOverride(old => old.includes(id) ? [] : [id])}><span>{names.find(p => p.id === id)?.name}</span>{wolfOverride.includes(id) && <TargetEffect role="wolf"/>}</button>)}</div></div>
-          <div className="spy-actions"><Button disabled={blocked || wolfOverride.length !== 1} onClick={() => { if (confirm('Chốt cắn người quản trò chọn thay cho kết quả phiếu?')) void send({ type: 'next', targets: wolfOverride }); }}>Chốt mục tiêu quản trò chọn</Button>
-          <Button variant="secondary" disabled={blocked} onClick={() => { if (confirm('Bỏ lượt cắn đêm này?')) void send({ type: 'next', targets: [] }); }}>Không cắn · Bỏ lượt</Button></div>
+          <div className="spy-actions"><Button disabled={blocked || wolfOverride.length !== 1} onClick={() => { if (confirm(`Chốt cắn người quản trò chọn thay cho kết quả phiếu? ${nextDestination}.`) && confirmNight()) void send({ type: 'next', targets: wolfOverride }); }}>Chốt mục tiêu quản trò chọn · {nextDestination}</Button>
+          <Button variant="secondary" disabled={blocked} onClick={() => { if (confirm(`Bỏ lượt cắn đêm này? Nhắc Sói nhắm mắt rồi ${nextDestination.toLocaleLowerCase('vi')}.`)) void send({ type: 'next', targets: [] }); }}>Không cắn · {nextDestination}</Button></div>
         </details>}
       </section>}
       {room.me.host && phase === 'vote' && <section className="panel"><h3>Phiếu đã gửi</h3>
@@ -232,10 +240,11 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
           <Button variant="secondary" disabled={blocked} onClick={() => { if (confirm('Không loại ai và chuyển sang vòng gợi ý tiếp?')) void send({ type: 'next', targets: [] }); }}>Hòa phiếu · Không loại ai</Button></>}
       </section>}
       {room.me.host && !['lobby','deal','ended','white-guess'].includes(room.phase) && !(phase === 'vote' && room.gameId === 'spy') && <Button className="full-width" disabled={blocked}
-        onClick={() => { if (['night','vote'].includes(room.phase) && !confirm(wolfTurn ? 'Chốt theo phiếu đã gửi? Hòa cao nhất sẽ chọn ngẫu nhiên. Người chưa gửi không tính phiếu.' : 'Chốt lượt? Những người chưa gửi lựa chọn sẽ bỏ lượt.')) return; void send({ type: 'next' }); }}>
-        {phase === 'clues' ? 'Đã nói · Người tiếp theo' : wolfTurn ? 'Chốt theo số đông & tiếp tục' : 'Chốt lượt & tiếp tục'}</Button>}
+        data-testid="advance-phase" onClick={() => { if (room.phase==='night' ? !confirmNight() : room.phase==='vote' && !confirm('Chốt phiếu? Những người chưa gửi sẽ bỏ lượt.')) return; void send({ type: 'next' }); }}>
+        {phase === 'clues' ? 'Bỏ lượt nói · Người tiếp theo' : phase==='night' ? nextNightLabel : phase==='vote' ? 'Chốt phiếu · Công bố kết quả' : phase==='deal' ? 'Tất cả đã xem thẻ · Bắt đầu chơi' : phase==='day'||phase==='discussion' ? 'Kết thúc thảo luận · Mở bỏ phiếu' : 'Hoàn tất công bố · Tiếp tục ván'}</Button>}
       {!['lobby','deal','ended'].includes(room.phase) && <RoomClock room={room} send={send} blocked={blocked}/>}
       {phase === 'ended' && <section className="panel"><h2>{room.winner} chiến thắng</h2><p>{room.recap}</p>
+        {room.gameId === 'werewolf' && room.memes?.enabled !== false && <MemeCard memeId="meme-30" caption="Ván này toàn cao thủ." kind="ended"/>}
         {room.me.host && <Button disabled={blocked} onClick={() => void send({ type: 'reset' })}>Ván mới · Giữ bảng điểm</Button>}</section>}
       {phase !== 'lobby' && roster}
 

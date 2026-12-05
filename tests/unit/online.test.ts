@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as spyEngine from '../../shared/games/spy-moderator';
 import { applyOnlineCommand, newOnlineGame, onlineTask, onlineView, pauseOnline, type OnlineCommand, type OnlineGame } from '../../shared/online';
-import { allRoles, suggestRoles, type MRole } from '../../shared/games/werewolf-moderator';
+import { allRoles, suggestRoles, roleOrder, slotRole, type MRole } from '../../shared/games/werewolf-moderator';
 import { defaultSpySetup, suggestSpyCounts } from '../../shared/games/spy-setup';
 
 function room(gameId: 'werewolf' | 'spy', count = 7) {
@@ -19,26 +19,77 @@ function startWolf(count = 7, roleCounts = suggestRoles(count)) {
 }
 
 describe('multiplayer house rules and private projections', () => {
+  it('previews exactly the next eligible role for the host, including blocked roles and morning',()=>{
+    const counts={...Object.fromEntries(allRoles.map(r=>[r,0])),wolf:1,guard:1,hunter:1,witch:1,seer:1,villager:3} as Record<MRole,number>;
+    let game=startWolf(8,counts);
+    game.wolf!.blocked=game.wolf!.players.find(p=>p.role==='guard')!.id;
+    game.wolf!.players.find(p=>p.role==='hunter')!.alive=false;
+    expect(onlineView(game,'host',new Set()).nightTransition).toEqual({current:'wolf',next:'witch'});
+    expect(onlineView(game,game.players[1].id,new Set()).nightTransition).toBeUndefined();
+    while(game.phase==='night'){
+      const transition=onlineView(game,'host',new Set()).nightTransition!;
+      game=command(game,'host',{type:'next'});
+      if(transition.next)expect(slotRole(game.wolf!)).toBe(transition.next);
+      else expect(game.phase).toBe('day');
+    }
+  });
+  it('holds exhausted-skill turns until the host advances',()=>{
+    const counts={...Object.fromEntries(allRoles.map(r=>[r,0])),wolf:1,seer:1,witch:1,villager:4} as Record<MRole,number>;
+    let game=startWolf(7,counts);
+    game.wolf!.day=2;game.wolf!.slot=roleOrder.indexOf('witch');game.wolf!.used.poison=true;
+    const witch=game.wolf!.players.find(p=>p.role==='witch')!;
+    const phase=game.phaseId;
+    game=command(game,witch.id,{type:'action',kind:'save',targets:[]});
+    expect(game.phaseId).toBe(phase);expect(slotRole(game.wolf!)).toBe('witch');
+    game=command(game,'host',{type:'next'});
+    const before=game.phaseId;
+    for(const seer of game.wolf!.players.filter(p=>p.role==='seer'))game=command(game,seer.id,{type:'action',kind:'skip',targets:[]});
+    expect(game.phaseId).toBe(before);expect(slotRole(game.wolf!)).toBe('seer');
+    game=command(game,'host',{type:'next'});expect(game.phase).toBe('day');
+    expect(game.wolf!.used.save).toBe(true);
+  });
+  it('projects only confirmed votes, replaces changed votes, and keeps night votes private',()=>{
+    let game=startWolf();
+    const actor=game.wolf!.players.find(p=>p.role==='wolf')!;
+    const targets=onlineTask(game,actor.id)!.targets;
+    game=command(game,actor.id,{type:'action',targets:[targets[0]]});
+    expect(onlineView(game,actor.id,new Set()).votesByTarget).toEqual({[targets[0]]:[actor.id]});
+    expect(onlineView(game,targets[0],new Set()).votesByTarget).toBeUndefined();
+    game=command(game,actor.id,{type:'action',targets:[targets[1]]});
+    expect(onlineView(game,actor.id,new Set()).votesByTarget).toEqual({[targets[1]]:[actor.id]});
+    game.phase='vote';
+    expect(onlineView(game,targets[0],new Set()).votesByTarget).toEqual({[targets[1]]:[actor.id]});
+    game.phase='day';
+    expect(onlineView(game,actor.id,new Set()).votesByTarget).toBeUndefined();
+    expect(onlineView(game,actor.id,new Set()).secret?.allies).toBeDefined();
+  });
   it('shows only personal wolf allies and Cupid partner at night, with converted half-wolves joining next night',()=>{
     const counts={...Object.fromEntries(allRoles.map(r=>[r,0])),wolf:1,halfWolf:1,cupid:1,seer:1,villager:4} as Record<MRole,number>;
     let game=startWolf(8,counts);
     const wolf=game.wolf!.players.find(p=>p.role==='wolf')!,half=game.wolf!.players.find(p=>p.role==='halfWolf')!;
     const cupid=game.wolf!.players.find(p=>p.role==='cupid')!,civilians=game.wolf!.players.filter(p=>p.role==='villager');
     game=command(game,cupid.id,{type:'action',targets:[half.id,civilians[0].id]});
-    expect(onlineView(game,half.id,new Set()).nightAllies).toEqual({wolves:[],lover:{id:civilians[0].id,name:civilians[0].name,alive:true}});
-    expect(onlineView(game,civilians[0].id,new Set()).nightAllies?.lover?.id).toBe(half.id);
-    expect(onlineView(game,civilians[1].id,new Set()).nightAllies).toEqual({wolves:[],lover:undefined});
-    expect(onlineView(game,wolf.id,new Set()).nightAllies?.wolves).toEqual([]);
+    expect(onlineView(game,half.id,new Set()).secret?.allies).toEqual({wolves:[],lover:{id:civilians[0].id,name:civilians[0].name,alive:true}});
+    expect(onlineView(game,civilians[0].id,new Set()).secret?.allies?.lover?.id).toBe(half.id);
+    expect(onlineView(game,civilians[1].id,new Set()).secret?.allies).toEqual({wolves:[],lover:undefined});
+    expect(onlineView(game,wolf.id,new Set()).secret?.allies?.wolves).toEqual([]);
+    game=command(game,'host',{type:'next'});
     game=command(game,wolf.id,{type:'action',targets:[half.id]});game=command(game,'host',{type:'next'});
     while(game.phase==='night')game=command(game,'host',{type:'next'});
     expect(game.wolf!.players.find(p=>p.id===half.id)?.converted).toBe(true);
-    expect(onlineView(game,half.id,new Set()).nightAllies).toBeUndefined();
+    expect(onlineView(game,half.id,new Set()).secret?.allies?.wolves).toEqual([]);
+    expect(onlineView(game,half.id,new Set()).secret?.allies?.lover?.id).toBe(civilians[0].id);
+    expect(onlineView(game,wolf.id,new Set()).secret?.allies?.wolves).toEqual([]);
     expect(onlineView(game,half.id,new Set()).secret?.detail).not.toContain(wolf.name);
     game=command(game,'host',{type:'next'});game=command(game,'host',{type:'next'});
     expect(game.phase).toBe('night');
-    expect(onlineView(game,half.id,new Set()).nightAllies?.wolves.map(p=>p.id)).toEqual([wolf.id]);
-    expect(onlineView(game,wolf.id,new Set()).nightAllies?.wolves.map(p=>p.id)).toEqual([half.id]);
-    expect(onlineView(game,civilians[1].id,new Set()).nightAllies?.wolves).toEqual([]);
+    expect(onlineView(game,half.id,new Set()).secret?.allies?.wolves.map(p=>p.id)).toEqual([wolf.id]);
+    expect(onlineView(game,wolf.id,new Set()).secret?.allies?.wolves.map(p=>p.id)).toEqual([half.id]);
+    expect(onlineView(game,civilians[1].id,new Set()).secret?.allies?.wolves).toEqual([]);
+    while(game.phase==='night')game=command(game,'host',{type:'next'});
+    expect(onlineView(game,half.id,new Set()).secret?.allies?.wolves.map(p=>p.id)).toEqual([wolf.id]);
+    expect(onlineView(game,wolf.id,new Set()).secret?.allies?.wolves.map(p=>p.id)).toEqual([half.id]);
+    expect(onlineView(game,half.id,new Set()).secret?.allies?.lover?.id).toBe(civilians[0].id);
   });
   it('starts the full role set and requires every card before night', () => {
     const counts = Object.fromEntries(allRoles.map(role => [role, 1])) as Record<MRole, number>;
@@ -81,10 +132,12 @@ describe('multiplayer house rules and private projections', () => {
     const before=game;
     game = applyOnlineCommand(game, actor, action);
     expect(onlineView(game, actor, new Set()).messages[0]).toContain('là Sói');
-    expect(game.phase).toBe('day');expect(game.phaseId).not.toBe(before.phaseId);
-    expect(game.choices).toEqual({});expect(game.deadline).toBeNull();
+    expect(game.phase).toBe('night');expect(game.phaseId).toBe(before.phaseId);
+    expect(game.choices[actor]?.targets).toEqual([target]);expect(game.deadline).toBeNull();
     expect(applyOnlineCommand(game,actor,action)).toBe(game);
-    expect(()=>applyOnlineCommand(game,actor,{...action,id:crypto.randomUUID()})).toThrow('Lượt đã thay đổi');
+    expect(()=>applyOnlineCommand(game,actor,{...action,id:crypto.randomUUID()})).toThrow('đã được chốt');
+    game=command(game,'host',{type:'next'});expect(game.phase).toBe('day');
+    expect(game.messages[actor]).toHaveLength(1);
     expect(onlineView(game, target, new Set()).messages).toEqual([]);
   });
   it('closes the wolf turn using submitted votes even when other wolves have not replied', () => {
@@ -157,9 +210,9 @@ describe('multiplayer house rules and private projections', () => {
     const target = onlineTask(game, actor)!.targets[0];
     game = command(game, 'host', { type: 'action', actorId: actor, targets: [target] });
     expect(game.wolf!.hunterTarget).toBe(target);
-    expect(onlineView(game,'host',new Set()).actors).not.toContain(actor);
+    expect(onlineView(game,'host',new Set()).actors).toContain(actor);
   });
-  it('advances a single skill on skip, while retaining host fallback and rejecting stale host next',()=>{
+  it('holds a skipped skill until the host moves, then rejects stale host next',()=>{
     let game=startWolf(4);
     const wolf=game.wolf!.players.find(p=>p.role==='wolf')!;
     game=command(game,wolf.id,{type:'action',targets:[onlineTask(game,wolf.id)!.targets[0]]});
@@ -169,8 +222,9 @@ describe('multiplayer house rules and private projections', () => {
     const stale:OnlineCommand={id:crypto.randomUUID(),phaseId:game.phaseId,type:'next'};
     expect(command(game,'host',{type:'next'}).phase).toBe('day');
     const skipped=command(game,seer.id,{type:'action',kind:'skip',targets:[]});
-    expect(skipped.phase).toBe('day');expect(skipped.messages[seer.id]??[]).toEqual([]);
-    expect(()=>applyOnlineCommand(skipped,'host',stale)).toThrow('Lượt đã thay đổi');
+    expect(skipped.phase).toBe('night');expect(skipped.messages[seer.id]??[]).toEqual([]);
+    const moved=applyOnlineCommand(skipped,'host',stale);expect(moved.phase).toBe('day');
+    expect(()=>applyOnlineCommand(moved,'host',{...stale,id:crypto.randomUUID()})).toThrow('Lượt đã thay đổi');
   });
   it('pauses on host disconnect, retains actions and resumes the same turn', () => {
     let game = startWolf(4);
@@ -217,7 +271,7 @@ describe('multiplayer house rules and private projections', () => {
     expect(command(game,witch.id,{type:'action',kind:'skip',targets:[]}).wolf!.used.save).toBe(false);
     const action:OnlineCommand={id:crypto.randomUUID(),phaseId:game.phaseId,type:'action',kind:'save',targets:[]};
     let used=applyOnlineCommand(game,witch.id,action);
-    expect(used.wolf!.used.save).toBe(true);expect(used.phaseId).not.toBe(game.phaseId);
+    expect(used.wolf!.used.save).toBe(true);expect(used.phaseId).toBe(game.phaseId);
     expect(applyOnlineCommand(used,witch.id,action)).toBe(used);
     while(used.phase==='night')used=command(used,'host',{type:'next'});
     expect(used.players.every(p=>p.alive)).toBe(true);
@@ -274,6 +328,8 @@ describe('multiplayer house rules and private projections', () => {
     expect(onlineView(game, 'host', new Set()).speaker).toBe(first);
     expect(() => command(game, last, { type: 'clue', text: 'Not my turn' })).toThrow('Chưa đến lượt');
     game = command(game, first, { type: 'clue', actorId: last, text: 'My own clue' });
+    expect(game.spy!.spoken).toContain(first);
+    expect(onlineView(game, 'host', new Set()).speaker).toBe(second);
     expect(game.spy!.clueNotes?.[1]?.[first]).toBe('My own clue');
     expect(game.spy!.clueNotes?.[1]?.[last]).toBe('Gợi ý nhập trước');
     expect(() => command(game, 'host', { type: 'clue', actorId: 'host', text: 'Invalid' })).toThrow('không tham gia');

@@ -1,4 +1,4 @@
-import { builtInSpyWords, filterSpyWords, type WordTopic, type WordLevel } from './spy-words';
+import { isShortSpyWord, builtInSpyWords, filterSpyWords, type WordTopic, type WordLevel } from './spy-words';
 
 export type SpyRole = 'civilian' | 'spy' | 'white';
 export const spyRoleLabel: Record<SpyRole,string> = {civilian:'Dân thường',spy:'Gián điệp',white:'Kẻ Trắng'};
@@ -28,9 +28,9 @@ export function defaultSpySetup():SpySetup {
 export function validateSpySetup(setup:SpySetup, players:SpyRosterPlayer[]):string[] {
   const errors:string[]=[];
   if(setup.wordPreview && (typeof setup.wordPreview.civilian!=='string'||typeof setup.wordPreview.spy!=='string'||
-    !setup.wordPreview.civilian.trim()||!setup.wordPreview.spy.trim()||setup.wordPreview.civilian.length>80||setup.wordPreview.spy.length>80||
+    !isShortSpyWord(setup.wordPreview.civilian)||!isShortSpyWord(setup.wordPreview.spy)||
     setup.wordPreview.civilian.trim().toLocaleLowerCase('vi')===setup.wordPreview.spy.trim().toLocaleLowerCase('vi')))
-    errors.push('Cặp từ xem trước phải gồm hai từ khác nhau, mỗi từ tối đa 80 ký tự.');
+    errors.push('Cặp từ xem trước phải gồm hai từ khác nhau, mỗi từ tối đa 3 tiếng.');
   if(!Number.isInteger(setup.count)||setup.count<4||setup.count>20)errors.push('Cần 4–20 người chơi.');
   const {civilian,spy,white}=setup.counts;
   if([civilian,spy,white].some(value=>!Number.isInteger(value)||value<0)||civilian+spy+white!==setup.count)
@@ -40,8 +40,8 @@ export function validateSpySetup(setup:SpySetup, players:SpyRosterPlayer[]):stri
   if(active.length!==setup.count)errors.push(`Chọn đúng ${setup.count} người tham gia ván.`);
   if(active.some(player=>!player.name.trim())||new Set(active.map(player=>player.name.trim().toLocaleLowerCase('vi'))).size!==active.length)
     errors.push('Tên người chơi không được trống hoặc trùng nhau.');
-  if(setup.wordMode==='custom'&&(!setup.civilianWord.trim()||!setup.spyWord.trim()||setup.civilianWord.trim().toLocaleLowerCase('vi')===setup.spyWord.trim().toLocaleLowerCase('vi')))
-    errors.push('Nhập hai từ khóa khác nhau.');
+  if(setup.wordMode==='custom'&&(!isShortSpyWord(setup.civilianWord)||!isShortSpyWord(setup.spyWord)||setup.civilianWord.trim().toLocaleLowerCase('vi')===setup.spyWord.trim().toLocaleLowerCase('vi')))
+    errors.push('Nhập hai từ khóa khác nhau, mỗi từ tối đa 3 tiếng.');
   if(setup.wordMode==='random'&&!spySetupWordPool(setup).length)errors.push('Bộ lọc chưa có cặp từ nào. Hãy chọn chủ đề hoặc mức độ khác.');
   if([setup.discussionSeconds,setup.defenseSeconds].some(value=>!Number.isInteger(value)||value<1||value>3600))
     errors.push('Thời gian phải từ 1 giây đến 60 phút.');

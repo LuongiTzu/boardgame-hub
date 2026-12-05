@@ -22,7 +22,13 @@ export function PrivateCard({ secret, gameId, onSeen }: {
       front={<><img src={gameId === 'spy' ? '/spy.jpg' : '/masoi.jpg'} alt="" className="private-card-cover"/><span className="private-card-caption">Chạm hoặc kéo để mở thẻ</span></>}
       back={<div className={`private-card-content ${gameId === 'werewolf' ? 'private-card-wolf' : 'private-card-spy'}`} style={secret.role ? roleThemeStyle(secret.role) : undefined}>
         {gameId === 'werewolf' && <div className="private-card-scene"><img src={secret.image} alt=""/></div>}
-        <div className="private-card-copy"><h2>{secret.title}</h2>{secret.detail && <p>{secret.detail}</p>}<small>Chạm để úp thẻ</small></div>
+        <div className="private-card-copy"><h2>{secret.title}</h2>{secret.detail && <p>{secret.detail}</p>}
+          {flipped && gameId === 'werewolf' && (!!secret.allies?.wolves.length || !!secret.allies?.lover || !!secret.history?.length) && <div className="private-card-notes">
+            {!!secret.allies?.wolves.length && <p><strong>Đồng đội:</strong> {secret.allies.wolves.map(p=>`${p.name}${!p.alive?' (đã loại)':''}`).join(', ')}</p>}
+            {secret.allies?.lover && <p><strong>Ghép đôi:</strong> {secret.allies.lover.name}{!secret.allies.lover.alive?' (đã loại)':''}</p>}
+            {!!secret.history?.length && <section><h3>Kết quả riêng của bạn</h3>{secret.history.map((message,index)=><p key={index}>{message}</p>)}</section>}
+          </div>}
+          <small>Chạm để úp thẻ</small></div>
       </div>}/>
     {flipped && <Button variant="secondary" onClick={() => setFlipped(false)}>Úp thẻ</Button>}
   </section>;

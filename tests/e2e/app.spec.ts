@@ -88,7 +88,7 @@ test('five devices: private roles, moderator pause, wolf resume, stale turn and 
     // Player network drop preserves role/action; rejoining syncs the CURRENT phase.
     await wolf.page.context().setOffline(true);
     await expect(wolf.page.getByText('Đang kết nối lại…', { exact: true })).toBeVisible();
-    await restoredHost.getByRole('button', { name: 'Chốt lượt & tiếp tục' }).click();
+    await restoredHost.getByTestId('advance-phase').click();
     await expect(restoredHost.getByRole('heading', { name: 'Đêm · Tiên tri hành động' })).toBeVisible();
     await wolf.page.context().setOffline(false);
     await expect(wolf.page.getByText('Đã kết nối', { exact: true })).toBeVisible();

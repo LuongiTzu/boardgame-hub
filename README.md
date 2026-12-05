@@ -190,7 +190,9 @@ npm.cmd run test:multiplayer -- --grep spy
 npm.cmd run test:multiplayer -- --grep werewolf
 ```
 
-Sau khi tạo phòng và cho đủ người vào, script chuyển về quản trò để bạn chọn thiết lập và bắt đầu. Đến lượt nhận thẻ, nói gợi ý, dùng kỹ năng, đoán từ hoặc bỏ phiếu, cửa sổ người tương ứng được đưa lên trước; bước chốt lượt chuyển về quản trò. Khi nhiều người cùng có quyền thao tác, bàn test lần lượt chọn người chưa gửi. Hãy úp thẻ hoặc đóng kết quả kỹ năng để chuyển tiếp. Gợi ý cần bấm **Lưu gợi ý** để chuyển về quản trò chốt người tiếp theo. Thao tác xác nhận vẫn do bạn quyết định. Kết thúc ván, có thể bấm ván mới để tiếp tục; **Ctrl+C** trong terminal để đóng bàn test. Đóng cửa sổ quản trò cũng kết thúc phiên chạy.
+Sau khi tạo phòng và cho đủ người vào, script chuyển về quản trò để bạn chọn thiết lập và bắt đầu. Đến lượt nhận thẻ, nói gợi ý, dùng kỹ năng, đoán từ hoặc bỏ phiếu, cửa sổ người tương ứng được đưa lên trước; bước chốt lượt chuyển về quản trò. Khi nhiều người cùng có quyền thao tác, bàn test lần lượt chọn người chưa gửi. Hãy úp thẻ hoặc đóng kết quả kỹ năng để chuyển tiếp. Trong Ma Sói, mọi lượt vai ban đêm đều chờ quản trò bấm nút ghi rõ vai cần gọi tiếp theo, sau khi nhắc vai hiện tại nhắm mắt. Đồng đội và lịch sử kỹ năng chỉ xuất hiện trong thẻ bí mật khi mở. Trong Spy, **Lưu gợi ý** tự chuyển sang người nói tiếp theo. Thao tác xác nhận vẫn do bạn quyết định. Kết thúc ván, có thể bấm ván mới để tiếp tục; **Ctrl+C** trong terminal để đóng bàn test. Đóng cửa sổ quản trò cũng kết thúc phiên chạy.
+
+Lệnh thủ công `npm.cmd run test:multiplayer -- --grep werewolf` cũng điền sẵn bộ vai **3 Sói thường, 1 Bảo vệ, 1 Tiên tri, 1 Thợ săn, 1 Phù thủy, 1 Thằng khờ, 1 Bán sói, 1 Dân làng**. Quản trò có thể chỉnh lại trước khi bấm bắt đầu; script không tự bắt đầu ván trong chế độ thủ công.
 
 Chạy tự động và quan sát từng thao tác trên giao diện:
 

@@ -25,9 +25,9 @@ export async function generateSpyWords(input:Record<string,unknown>,key:string,f
 Chủ đề chính do người dùng mô tả: ${JSON.stringify(extra)}. Danh mục tham khảo: ${requestedTopic==='all'?'bất kỳ':wordTopics[topic]}. Mức độ/phong cách: ${requestedLevel==='all'?'linh hoạt':wordLevels[level]}.
 Nguyên tắc bắt buộc: hai từ có những đặc điểm chung cụ thể để Gián điệp trà trộn khi mô tả, nhưng có khác biệt đủ rõ để suy luận. Không dùng hai từ đồng nghĩa, bản dịch, hai cách viết của cùng một thứ, hoặc chỉ giống vần mà khác hẳn nghĩa.
 Dễ: vật quen thuộc, khác biệt trực quan. Trung bình: chung cách dùng hoặc hoàn cảnh, cần mô tả tinh tế. Khó: gần nhau về bản chất, có khác biệt giải thích được. Siêu hài hước: tình huống đời thường vui, bất ngờ, vẫn có điểm chung thực tế.
-Mỗi từ/cụm từ tối đa 80 ký tự. Mỗi cặp ghi common (điểm chung) và difference (khác biệt), mỗi phần 1 câu ngắn, tối đa 300 ký tự. Các cặp không trùng nhau, kể cả đảo thứ tự. Không HTML, không Markdown.
+Mỗi từ khóa tối đa 3 tiếng phân tách bằng khoảng trắng, tối đa 80 ký tự. Chỉ trả về first và second, không kèm mô tả. Các cặp không trùng nhau, kể cả đảo thứ tự. Không HTML, không Markdown.
 Ưu tiên bám sát chủ đề chính trên, tạo các cặp đa dạng, có liên hệ thực tế.`;
-  const schema={type:'object',properties:{pairs:{type:'array',items:{type:'object',properties:{first:{type:'string'},second:{type:'string'},common:{type:'string'},difference:{type:'string'}},required:['first','second','common','difference'],additionalProperties:false}}},required:['pairs'],additionalProperties:false};
+  const schema={type:'object',properties:{pairs:{type:'array',items:{type:'object',properties:{first:{type:'string'},second:{type:'string'}},required:['first','second'],additionalProperties:false}}},required:['pairs'],additionalProperties:false};
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),45_000);
   try {
     const response=await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{
@@ -54,8 +54,8 @@ Mỗi từ/cụm từ tối đa 80 ký tự. Mỗi cặp ghi common (điểm chu
     const parsed=JSON.parse(text) as {pairs?:unknown};
     if(!Array.isArray(parsed.pairs))throw new SpyAIError('Gemini trả về bộ từ chưa đúng định dạng.',502);
     const pairs=parsed.pairs.slice(0,count).map(value=>{
-      const p=value as Record<string,unknown>;return {id:crypto.randomUUID(),first:p?.first,second:p?.second,common:p?.common,difference:p?.difference,topic,level,source:'gemini'};
-    }).filter(validWordPair).filter(p=>p.common.trim()&&p.difference.trim());
+      const p=value as Record<string,unknown>;return {id:crypto.randomUUID(),first:p?.first,second:p?.second,topic,level,source:'gemini'};
+    }).filter(validWordPair);
     const unique=mergeSpyWords([],pairs);
     if(!unique.length)throw new SpyAIError('Chưa có cặp từ hợp lệ. Hãy thử chủ đề khác.',502);
     return unique;
