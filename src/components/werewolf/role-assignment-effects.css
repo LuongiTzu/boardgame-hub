@@ -1,7 +1,9 @@
-.mod-flat .target.has-assignment-fx{position:relative;isolation:isolate;overflow:hidden;padding-right:56px}
-.mod-flat .target.has-assignment-fx.selected{animation:none}
+.mod-flat .target.has-assignment-fx{position:relative;isolation:isolate;overflow:hidden}
+.mod-flat .target.has-assignment-fx.selected{animation:none;padding-right:56px}
 .mod-flat .target.has-assignment-fx.selected:after{display:none}
-.mod-flat .target.has-assignment-fx>span:not(.role-assignment-fx){position:relative;z-index:2;max-width:calc(50% - 42px);overflow-wrap:anywhere}
+.mod-flat .target.has-assignment-fx>span:not(.role-assignment-fx){position:relative;z-index:2;min-width:0;overflow-wrap:break-word;word-break:normal}
+.mod-flat .target.has-assignment-fx.selected>span:not(.role-assignment-fx){max-width:calc(50% - 16px)}
+@media(max-width:600px){.mod-flat .mod-targets .target.has-assignment-fx.selected{grid-column:1/-1}}
 .role-assignment-fx{position:absolute!important;inset:0;z-index:1;overflow:hidden;contain:paint;pointer-events:none;color:var(--role-accent)}
 .identity-portrait{position:absolute;left:calc(50% - 27px);top:0;width:54px;height:100%;object-fit:contain;object-position:center;opacity:.85;z-index:2;transform-origin:center;animation:identity-reveal .6s ease-out both}
 .role-assignment-fx .texture-effect{left:45%;opacity:.75}

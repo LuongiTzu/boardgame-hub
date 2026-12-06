@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assignRole, beginVote, createModeratorGame, faction, firstNightStep, hang, nightAction, nextSlot, slotRole, suggestRoles, validateSetup, voteResult, winner, type MRole, type ModeratorGame } from '../../shared/games/werewolf-moderator';
+import { activeSlot, assignRole, beginVote, createModeratorGame, faction, firstNightStep, hang, livingRoleActors, nightAction, nextSlot, slotRole, suggestRoles, validateSetup, voteResult, winner, type MRole, type ModeratorGame } from '../../shared/games/werewolf-moderator';
 
 const names=(n:number)=>Array.from({length:n},(_,i)=>`Người ${i+1}`);
 function setup(n=9,extra:Partial<Record<MRole,number>>={}){
@@ -17,6 +17,19 @@ function assignAll(g:ModeratorGame){
 }
 function skipTo(g:ModeratorGame,role:MRole){while(g.stage==='night'&&slotRole(g)!==role)g=nextSlot(g);return g;}
 describe('Ma Sói một quản trò',()=>{
+  it('keeps calling a dead role without allowing it to act',()=>{
+    let g=assignAll(setup(9));
+    g.day=2;
+    const seer=g.players.find(p=>p.role==='seer')!;
+    seer.alive=false;
+    g=skipTo(g,'seer');
+    expect(g.stage).toBe('night');
+    expect(activeSlot(g,'seer')).toBe(true);
+    expect(slotRole(g)).toBe('seer');
+    expect(livingRoleActors(g,'seer')).toEqual([]);
+    expect(()=>nightAction(g,{targets:[g.players[0].id]})).toThrow('không còn sống');
+    expect(nextSlot(g).stage).toBe('day');
+  });
   it('counts every non-wolf survivor and waits for witch potions or a living hunter',()=>{
     const g=assignAll(setup(9));
     g.players=['wolf','wolf','wolf','villager','villager','villager','fool'].map((role,i)=>({id:String(i),name:`P${i}`,role:role as MRole,alive:true,lives:1,converted:false}));

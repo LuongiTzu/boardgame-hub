@@ -70,6 +70,9 @@ export function activeSlot(g:ModeratorGame,r:MRole):boolean{
   if(r==='witch')return !g.used.save||!g.used.poison;
   return true;
 }
+export function livingRoleActors(g:ModeratorGame,r:MRole):MPlayer[]{
+  return g.players.filter(p=>p.alive&&(p.role===r||(r==='wolf'&&faction(g,p)==='wolf')));
+}
 function advance(g:ModeratorGame){while(g.slot<roleOrder.length&&!activeSlot(g,roleOrder[g.slot]))g.slot++;if(g.slot>=roleOrder.length){g.slot=0;resolveNight(g);}}
 function player(g:ModeratorGame,id:string){const p=g.players.find(x=>x.id===id);if(!p)throw Error('Không tìm thấy người chơi.');return p;}
 function effect(g: ModeratorGame, kind: EffectKind, ids: string[], title: string, options: Partial<Pick<ModeratorEffect, 'role'|'revealedRole'|'detail'|'hold'>> = {}) {
@@ -145,7 +148,7 @@ export function nightAction(g:ModeratorGame,input:{targets?:string[];kind?:strin
   if(g.stage!=='night')throw Error('Chưa đến lượt hành động.');
   const n=structuredClone(g),role=slotRole(n)!;
   const effectStart=n.effects?.length??0;
-  const actor=n.players.find(p=>p.alive&&(p.role===role||(role==='wolf'&&faction(n,p)==='wolf'))&&n.blocked!==p.id);
+  const actor=livingRoleActors(n,role).find(p=>n.blocked!==p.id);
   if(!actor)throw Error('Vai này không còn sống.');
   const ids=input.targets??[];if(new Set(ids).size!==ids.length)throw Error('Không thể chọn trùng người.');
   const need=(count:number)=>{if(ids.length!==count)throw Error(`Cần chọn ${count} người.`);ids.forEach(id=>eligible(n,id));};

@@ -10,7 +10,7 @@ import { summarizeModeratorGame } from '../../shared/games/werewolf-recap';
 import { db, type HostDraft } from '../lib/db';
 import { Button } from './ui/button';
 import {
-  activeSlot, assignRole, balanceWarnings, beginVote, createModeratorGame, faction,
+  activeSlot, assignRole, balanceWarnings, beginVote, createModeratorGame, faction, livingRoleActors,
   firstNightActionRoles, firstNightStep, hang, nightAction, nextSlot, roleLabel,
   roleOrder, slotRole, suggestRoles, validateSetup,
   type MPlayer, type MRole, type ModeratorGame, type ModeratorEffect,
@@ -229,7 +229,8 @@ export function WerewolfModerator() {
     return true;
   }) ?? [];
   const noAction = game?.stage === 'night' && (['fool', 'elder', 'halfWolf'].includes(turn!) || (game.day === 1 && ['nightmare', 'shaman', 'detective', 'medium', 'graveWolf'].includes(turn!)) || (turn === 'graveWolf' && (!game.deathsLastNight.length || game.used.grave)) || (turn === 'witch' && game.used.save && game.used.poison));
-  const actingIds = game && turn === 'wolf' ? game.players.filter(player => player.alive && faction(game, player) === 'wolf').map(player => player.id) : game?.players.filter(player => player.role === turn).map(player => player.id) ?? [];
+  const actingIds = game && turn ? livingRoleActors(game, turn).map(player => player.id) : [];
+  const deadRole = game?.stage === 'night' && actingIds.length === 0;
   const blocked = game?.stage === 'night' && actingIds.length > 0 && actingIds.every(id => game.blocked === id);
   const choiceCount = game && turn ? targetCount(game, turn, kind) : 1;
   const selectTarget = (id: string) => {
@@ -238,7 +239,7 @@ export function WerewolfModerator() {
   // Keep the requested direct Seer reveal, after a brief eye opening in the target tile.
   // Changing/deselecting the target, undoing or leaving this turn cancels the pending reveal.
   useEffect(() => {
-    if (!game || turn !== 'seer' || selected.length !== 1 || pendingEffect || blocked
+    if (!game || turn !== 'seer' || selected.length !== 1 || pendingEffect || blocked || deadRole
       || (combined && selectedActors.length !== game.counts.seer)) return;
     const timeout = setTimeout(() => act(() => {
       const input = { targets: selected };
@@ -305,8 +306,8 @@ export function WerewolfModerator() {
             {turn !== 'seer' && <Button disabled={selectedActors.length !== game.counts[turn!] || (firstActionAvailable && (selected.length !== choiceCount || (turn === 'witch' && kind === 'save' && game.used.save)))} onClick={() => act(() => firstNightStep(game, selectedActors, firstActionAvailable ? { targets: selected, kind: turn === 'witch' ? kind : undefined } : undefined))}>{firstActionAvailable ? `Xác nhận ${actionLabel}` : 'Ghi vai & gọi tiếp'}</Button>}</div>
           <p className="small-note">Người chưa được gắn vai sau lượt cuối sẽ là Dân làng. Không gọi lại các vai trong đêm 1.</p>
         </> : game.stage === 'assign' ? <><p>Chọn đúng {game.counts[turn!]} người cầm thẻ {roleLabel[turn!]}.</p><TargetGrid assignmentRole={turn} players={targetPlayers} selected={selected} max={game.counts[turn!]} onToggle={id => setSelected(current => toggleId(current, id, game.counts[turn!]))} /><Button className="full-width" disabled={selected.length !== game.counts[turn!]} onClick={() => act(() => nextSlot(assignRole(game, turn!, selected)))}>Ghi vai & gọi tiếp</Button></>
-        : <><p>{game.day === 1 && noAction ? 'Đêm đầu chỉ gọi để xác nhận vai; kỹ năng này chưa dùng.' : blocked ? 'Vai này đã bị Sói ác mộng khóa trong đêm.' : `Chọn người để ${actionLabel.toLocaleLowerCase('vi')}.`}</p>{!noAction && !blocked && <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={selectTarget} showRole effectRole={turn} potion={kind} />}</>}
-          <div className="mod-actions"><Button variant="secondary" onClick={() => act(() => nextSlot(game))}>Bỏ qua lượt</Button>{turn !== 'seer' && !noAction && !blocked && <Button disabled={selected.length !== choiceCount || (turn === 'witch' && kind === 'save' && game.used.save)} onClick={() => act(() => nextSlot(nightAction(game, { targets: selected, kind: turn === 'witch' ? kind : undefined })))}>Xác nhận {actionLabel}</Button>}</div></>}
+        : <><p>{deadRole ? 'Vẫn gọi vai này dậy như thường lệ để không lộ người giữ vai đã chết. Không thực hiện kỹ năng; gọi vai tiếp theo.' : game.day === 1 && noAction ? 'Đêm đầu chỉ gọi để xác nhận vai; kỹ năng này chưa dùng.' : blocked ? 'Vai này đã bị Sói ác mộng khóa trong đêm.' : `Chọn người để ${actionLabel.toLocaleLowerCase('vi')}.`}</p>{!deadRole && !noAction && !blocked && <>{turn === 'witch' && <WitchChoices game={game} kind={kind} setKind={value => { setKind(value); setSelected([]); }} />}{!(turn === 'witch' && kind === 'save') && <TargetGrid players={targetPlayers} selected={selected} max={choiceCount} onToggle={selectTarget} showRole effectRole={turn} potion={kind} />}</>}
+          <div className="mod-actions"><Button variant="secondary" onClick={() => act(() => nextSlot(game))}>{deadRole ? 'Gọi vai tiếp theo' : 'Bỏ qua lượt'}</Button>{turn !== 'seer' && !deadRole && !noAction && !blocked && <Button disabled={selected.length !== choiceCount || (turn === 'witch' && kind === 'save' && game.used.save)} onClick={() => act(() => nextSlot(nightAction(game, { targets: selected, kind: turn === 'witch' ? kind : undefined })))}>Xác nhận {actionLabel}</Button>}</div></>}
       </> : game.stage === 'day' ? <ModeratorMorning game={game} remaining={timerLeft} onUpdate={next=>update(next,false)} onStart={(seconds,duration)=>timer(seconds/60,duration)} onHang={id=>act(()=>hang(beginVote(game),id))} /> : <HangingChoice game={game} onCommit={id => act(() => hang(game, id))} />}
       {undo.length > 0 && <Button variant="ghost" size="sm" onClick={() => { const previous = undo.at(-1)!; const stack = undo.slice(0, -1); setGame(previous); setUndo(stack); persist(previous, stack); setSelected([]); setSelectedActors([]); }}><ArrowLeft size={16} /> Hoàn tác bước vừa chốt</Button>}
       {game.stage !== 'ended' && <Button variant="ghost" size="sm" onClick={() => void resetGame()}><RotateCcw size={16} /> Ván mới</Button>}

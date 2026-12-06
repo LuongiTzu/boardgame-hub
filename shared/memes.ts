@@ -9,4 +9,8 @@ export function reactionMeme(seed: string) {
   let hash = 0; for (const char of seed) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return memeCatalog[hash % memeCatalog.length].id;
 }
-export const morningImage = (deaths: number) => deaths === 0 ? '/art/roles/day.webp' : deaths === 1 ? '/meme/meme (5).jpg' : '/meme/meme (27).jpg';
+export const morningImage = (deaths: number, victims?: string) => {
+  if (deaths === 0) return '/art/roles/day.webp';
+  if (victims) return memeCatalog.find(meme => meme.id === reactionMeme(`morning:${deaths}:${victims}`))!.src;
+  return deaths === 1 ? '/meme/meme (5).jpg' : '/meme/meme (27).jpg';
+};

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { allRoles, createModeratorGame, roleOrder, roleLabel, type MRole, type ModeratorGame } from '../../shared/games/werewolf-moderator';
+import { allRoles, createModeratorGame, roleOrder, roleLabel, suggestRoles, type MRole, type ModeratorGame } from '../../shared/games/werewolf-moderator';
 
 test('all roles reveal inside the chosen holder tile, including legacy assignment and reduced motion', async ({ page }) => {
   await page.setViewportSize({width:390,height:844});
@@ -26,7 +26,9 @@ test('all roles reveal inside the chosen holder tile, including legacy assignmen
     await seed({...original,slot:roleOrder.indexOf(role),firstNightCombined:true});
     const actors=page.locator('.mod-step-block').first();
     const holder=actors.getByRole('button',{name:'Người 1',exact:true});
+    expect(await holder.locator('span').first().evaluate(el=>el.getBoundingClientRect().height)).toBeLessThan(32);
     await holder.click();
+    expect(await holder.locator('span').first().evaluate(el=>el.getBoundingClientRect().height)).toBeLessThan(32);
     const effect=holder.locator(`[data-assignment-role="${role}"]`);
     await expect(effect).toBeVisible();
     await expect(holder).toHaveCSS('overflow','hidden');
@@ -58,4 +60,34 @@ test('all roles reveal inside the chosen holder tile, including legacy assignmen
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await page.getByRole('button',{name:'Ghi vai & gọi tiếp',exact:true}).click();
   await expect(page.locator('[data-assignment-role="guard"]')).toHaveCount(0);
+});
+
+test('dead roles are called without opening an action', async ({ page }) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/');
+  await page.getByRole('button',{name:'Chọn Ma Sói',exact:true}).click();
+  await page.getByRole('button',{name:'Chọn chế độ quản trò',exact:true}).click();
+  await expect(page.getByText('Đã sẵn sàng',{exact:true})).toBeVisible();
+  const game=createModeratorGame(Array.from({length:9},(_,i)=>`Người ${i+1}`),suggestRoles(9));
+  const roles: MRole[]=['seer','wolf','wolf','guard','witch','villager','villager','villager','villager'];
+  game.players.forEach((player,index)=>{player.role=roles[index];});
+  game.players[0].alive=false;
+  game.stage='night';game.day=2;game.slot=roleOrder.indexOf('seer');
+  await page.evaluate(async game=>new Promise<void>((resolve,reject)=>{
+    const request=indexedDB.open('boardgamewithlu');
+    request.onerror=()=>reject(request.error);
+    request.onsuccess=()=>{
+      const db=request.result,tx=db.transaction('moderatorRuns','readwrite');
+      tx.objectStore('moderatorRuns').put({id:'werewolf',game,undo:[]});
+      tx.oncomplete=()=>{db.close();resolve();};
+      tx.onerror=()=>{db.close();reject(tx.error);};
+    };
+  }),game);
+  await page.reload();
+  await expect(page.getByRole('heading',{name:'Tiên tri',exact:true})).toBeVisible();
+  await expect(page.getByText(/Vẫn gọi vai này dậy/)).toBeVisible();
+  await expect(page.locator('.mod-targets')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Xác nhận SOI'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Gọi vai tiếp theo'}).click();
+  await expect(page.getByRole('heading',{name:'Đêm qua không ai chết'})).toBeVisible();
 });

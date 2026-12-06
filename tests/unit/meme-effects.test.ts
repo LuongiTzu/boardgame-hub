@@ -8,6 +8,13 @@ describe('werewolf visual reactions',()=>{
     expect(morningImage(2)).toBe('/meme/meme (27).jpg');
     expect(morningImage(8)).toBe('/meme/meme (27).jpg');
   });
+  it('changes the moderator morning meme with the people who died',()=>{
+    expect(morningImage(0, 'day:player-1')).toBe('/art/roles/day.webp');
+    expect(morningImage(1, 'day:player-1')).toBe(morningImage(1, 'day:player-1'));
+    const images = Array.from({length:20},(_,i)=>morningImage(1, `day:player-${i}`));
+    expect(new Set(images).size).toBeGreaterThan(1);
+    expect(images.every(src=>memeCatalog.some(meme=>meme.src===src))).toBe(true);
+  });
   it('uses stable varied images from the catalog',()=>{
     const ids=Array.from({length:100},(_,i)=>reactionMeme(`vote:${i}`));
     expect(new Set(ids).size).toBeGreaterThan(10);
