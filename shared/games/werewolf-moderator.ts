@@ -18,7 +18,7 @@ export type ModeratorGame = {
   id:string; stage:MStage; day:number; slot:number; players:MPlayer[]; counts:Record<MRole,number>; firstNightCombined?:boolean;
   actions:Record<string,unknown>; used:{nightmare:number;grave:boolean;save:boolean;poison:boolean};
   guarded?:string; previousGuard?:string; hunterTarget?:string; lovers?:[string,string]; bountyTargets:string[];
-  oiled:string[]; blocked?:string; shamanTarget?:string; cursed?:string; wolfTarget?:string;
+  oiled:string[]; blocked?:string; shamanTarget?:string; cursed?:string; wolfTarget?:string; savedBiteTarget?:string;
   deathsLastNight:string[]; deathsThisNight:string[]; discoveries:string[]; winner?:string;
   timer:{duration:number;deadline?:number;remaining:number;rang:boolean}; log:string[]; updatedAt:number;
 };
@@ -84,13 +84,17 @@ function victoryEffect(g: ModeratorGame) {
   effect(g, 'win', [], `${g.winner} chiến thắng`, { role, hold: true });
 }
 function eligible(g:ModeratorGame,id:string,allowDead=false){const p=player(g,id);if(!allowDead&&!p.alive)throw Error('Người chơi đã chết.');if(!allowDead&&g.shamanTarget===id)throw Error('Người này được Thầy pháp bảo vệ trong đêm.');return p;}
+function convertHalfWolf(g:ModeratorGame,id:string){const p=player(g,id);if(!p.alive||p.role!=='halfWolf'||p.converted)return;p.converted=true;g.log.push(`${p.name} đã chuyển sang phe Sói.`);effect(g,'convert',[id],'ĐÃ HÓA SÓI',{role:'halfWolf'});}
 function kill(g:ModeratorGame,id:string,source:'wolf'|'other'|'vote',visited=new Set<string>(), cause?: { kind: 'drag'|'heartbreak'; from: string }){
   if(visited.has(id))return;visited.add(id);const p=player(g,id);if(!p.alive)return;
   if(g.stage==='night'&&source!=='vote'&&g.shamanTarget===id)return;
+  if(source==='wolf'&&p.role==='halfWolf'&&!p.converted){
+    if(g.guarded===id)effect(g,'shield',[id],'CHẶN ĐƯỢC SÓI CẮN');
+    convertHalfWolf(g,id);return;
+  }
   if(source==='wolf'&&(p.role==='arsonist'||p.role==='bounty'||g.guarded===id||g.shamanTarget===id)){
     effect(g, g.guarded===id?'shield':'immune', [id], g.guarded===id?'CHẶN ĐƯỢC SÓI CẮN':'KHÔNG BỊ SÓI GIẾT');return;
   }
-  if(source==='wolf'&&p.role==='halfWolf'&&!p.converted){p.converted=true;g.log.push(`${p.name} đã chuyển sang phe Sói.`);effect(g,'convert',[id],'ĐÃ HÓA SÓI',{role:'halfWolf'});return;}
   if(p.lives>1){p.lives--;g.log.push(`${p.name} mất một mạng.`);effect(g,'life',[id],`CÒN ${p.lives} MẠNG`,{role:'elder'});return;}
   p.alive=false;if(g.stage==='night'&&source!=='vote')g.deathsThisNight.push(id);g.log.push(`${p.name} đã chết.`);
   effect(g, cause?.kind ?? (source==='vote'?'hang':'death'), cause?[cause.from,id]:[id], cause?.kind==='drag'?'BỊ KÉO THEO':cause?.kind==='heartbreak'?'CHẾT THEO NGƯỜI YÊU':source==='vote'?'BỊ TREO CỔ':'ĐÃ CHẾT');
@@ -118,6 +122,11 @@ export function winner(g:ModeratorGame,lynched?:string):string|undefined{
 function resolveNight(g:ModeratorGame){
   const firstNightPoison=g.actions.firstNightPoison;
   if(typeof firstNightPoison==='string'){kill(g,firstNightPoison,'other');delete g.actions.firstNightPoison;}
+  if(g.savedBiteTarget){
+    const saved=player(g,g.savedBiteTarget);
+    if(saved.role==='halfWolf'&&saved.alive&&g.shamanTarget!==saved.id)convertHalfWolf(g,saved.id);
+    delete g.savedBiteTarget;
+  }
   if(g.wolfTarget)kill(g,g.wolfTarget,'wolf');
   g.deathsLastNight=[...g.deathsThisNight];g.deathsThisNight=[];
   g.log.push(`Sáng ngày ${g.day}: ${g.deathsLastNight.length?g.deathsLastNight.map(id=>player(g,id).name).join(', ')+' đã chết.':'Không ai chết.'}`);
@@ -170,7 +179,7 @@ export function nightAction(g:ModeratorGame,input:{targets?:string[];kind?:strin
       n.hunterTarget = ids[0];
       break;
     case 'witch':{
-      if(input.kind==='save'){if(n.used.save)throw Error('Không thể dùng bình cứu.');n.used.save=true;n.wolfTarget=undefined;}
+      if(input.kind==='save'){if(n.used.save)throw Error('Không thể dùng bình cứu.');n.used.save=true;n.savedBiteTarget=n.wolfTarget;n.wolfTarget=undefined;}
       else if(input.kind==='poison'){if(n.used.poison)throw Error('Đã dùng bình độc.');need(1);n.used.poison=true;if(n.firstNightCombined&&n.day===1)n.actions.firstNightPoison=ids[0];else kill(n,ids[0],'other');}
       else throw Error('Chọn bình cứu hoặc bình độc.');break;
     }

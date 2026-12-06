@@ -29,6 +29,14 @@
 .mod-flat .role-turn-hero{overflow:hidden;background:#172125 url('/art/roles/night.webp') center 50%/cover}
 .mod-flat .role-turn-hero:before{background:linear-gradient(90deg,#0c151bf2,#0c151b22)}
 .mod-flat .role-illustration{position:absolute;right:0;bottom:0;height:96%;width:58%;object-fit:contain;object-position:right bottom}
+.mod-flat .mod-turn-dead .role-turn-hero{background-color:#080a0b}
+.mod-flat .mod-turn-dead .role-turn-hero:before{z-index:1;background:linear-gradient(90deg,#050607f7,#050607ac)}
+.mod-flat .mod-turn-dead .role-illustration{filter:grayscale(1) brightness(.32)}
+.mod-flat .mod-turn-dead .role-turn-identity{z-index:2}
+.mod-flat .mod-turn-dead .role-turn-faction{color:#b7b8b5}
+.mod-flat .role-turn-dead-label{display:inline-block;margin-top:8px;padding:4px 8px;border:1px solid #c58d88;color:#f1aaa3;font-size:.75rem;font-weight:800;letter-spacing:.12em}
+.mod-flat .mod-dead-notice{display:grid;gap:5px;padding:16px 18px;margin:0 0 22px;border-left:3px solid #d49a95;background:#171a1bcf;color:#d7d8d4}
+.mod-flat .mod-dead-notice strong{font-size:1.05rem;color:#f5b5af}
 .seer-reveal{margin:auto;width:min(92vw,560px);padding:clamp(24px,6vw,48px);background:#16232d;color:#edf5f9;border:1px solid #8398a9;text-align:center}
 .seer-reveal::backdrop{background:#081015}
 .seer-reveal #seer-target{font-size:1.45rem;color:#cfdae3;overflow-wrap:anywhere;margin:1rem 0 .5rem}
@@ -50,7 +58,9 @@
 .mod-flat .mod-roster{min-width:0}.mod-flat .role-visibility{margin:0 0 20px;width:100%}
 .mod-flat.mod-day .moderator-setup{grid-template-columns:1fr}
 .mod-flat.mod-day .mod-roster{border-top:1px solid #ffffff30;padding-top:18px}
-.mod-flat .morning-art{height:auto;aspect-ratio:3/2;max-height:360px;background:#a9ddf4 url('/art/roles/day.webp') center/contain no-repeat}
+.mod-flat .morning-art{position:relative;overflow:hidden;width:100%;aspect-ratio:3/2;max-height:360px;background-color:#101b21;background-position:center;background-size:cover}
+.mod-flat .morning-art:before{content:"";position:absolute;inset:-18px;background-image:inherit;background-position:center;background-size:cover;filter:blur(18px) brightness(.55)}
+.mod-flat .morning-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 12px #0006)}
 .mod-flat .morning-result{padding:24px 0;border-bottom:1px solid #bfa776}
 .morning-result .eyebrow{display:flex;align-items:center;gap:8px;color:#e8c98f}
 .morning-result h3{font-size:1.8rem;line-height:1.25}

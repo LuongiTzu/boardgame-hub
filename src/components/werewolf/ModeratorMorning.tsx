@@ -20,10 +20,11 @@ export function ModeratorMorning({game, remaining, onUpdate, onStart, onHang}: {
       onUpdate({...game, timer:{duration:m*60+s, remaining:(m*60+s)*1000, rang:false}});
   };
   const display = Math.max(0, Math.ceil(remaining / 1000));
+  const morningArt = morningImage(game.deathsLastNight.length, `${game.day}:${[...game.deathsLastNight].sort().join(':')}`);
   return <>
-    <div className="morning-art" aria-hidden="true" style={{backgroundImage:`url("${morningImage(game.deathsLastNight.length, `${game.day}:${[...game.deathsLastNight].sort().join(':')}`)}")`}} />
+    <div className="morning-art" aria-hidden="true" style={{backgroundImage:`url("${morningArt}")`}}><img src={morningArt} alt="" /></div>
     <div className="morning-result" aria-live="polite"><p className="eyebrow"><Sun size={16}/> BÌNH MINH · NGÀY {game.day}</p>
-      <h3>{game.deathsLastNight.length ? 'Đêm qua đã mất' : 'Đêm qua không ai chết'}</h3>
+      <h3>{game.deathsLastNight.length ? 'Đêm qua ai đã chết?' : 'Đêm qua không ai chết'}</h3>
       {game.deathsLastNight.length > 0 && <ul className="morning-deaths">{game.deathsLastNight.map(id => <li key={id}>{game.players.find(p=>p.id===id)?.name}<span>Đã chết</span></li>)}</ul>}
       {game.shamanTarget && <p>{game.players.find(p=>p.id===game.shamanTarget)?.name}: được Thầy pháp phong ấn.</p>}
       {game.counts.arsonist > 0 && <p>Đã tẩm dầu: {game.players.filter(p=>p.alive&&game.oiled.includes(p.id)).length}/{game.players.filter(p=>p.alive).length} người còn sống.</p>}

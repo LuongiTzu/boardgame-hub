@@ -78,7 +78,7 @@ function playableSlot(state: wolf.ModeratorGame): boolean {
 }
 function deadSlot(state: wolf.ModeratorGame): boolean {
   const role = wolf.slotRole(state);
-  return !!role && !!state.counts[role] && !state.players.some(p => p.role === role && p.alive);
+  return !!role && !!state.counts[role] && wolf.livingRoleActors(state, role).length === 0;
 }
 function skipInactive(game: OnlineGame) {
   while (game.wolf?.stage === 'night' && !playableSlot(game.wolf) && !deadSlot(game.wolf)) game.wolf = wolf.nextSlot(game.wolf);

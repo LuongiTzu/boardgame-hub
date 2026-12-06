@@ -13,7 +13,7 @@ import { WolfVictory } from './WolfVictory';
 import { bell } from '../spy/SpyTimer';
 import { TargetEffect } from '../werewolf/TargetEffect';
 import { roleThemeStyle } from '../werewolf/RoleVisual';
-import { slotRole, roleLabel } from '../../../shared/games/werewolf-moderator';
+import { faction, slotRole, roleLabel } from '../../../shared/games/werewolf-moderator';
 import './online.css';
 
 type Send = (command: Omit<OnlineCommand, 'id' | 'phaseId'>) => Promise<void>;
@@ -200,8 +200,9 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
   const wolfTurn = phase === 'night' && room?.hostWolf && slotRole(room.hostWolf) === 'wolf';
   const wolfTargets = wolfTurn ? [...new Set((room.actors ?? []).flatMap(id => onlineTask({ phase: room.phase, wolf: room.hostWolf, players: names }, id)?.targets ?? []))] : [];
   const transition=room?.nightTransition;
+  const deadHolders = transition?.currentDead && room?.hostWolf ? room.hostWolf.players.filter(player => !player.alive && (transition.current === 'wolf' ? faction(room.hostWolf!, player) === 'wolf' : player.role === transition.current)) : [];
   const nextDestination=transition?.next ? `Gọi ${roleLabel[transition.next]}${transition.nextDead ? ' (đã chết)' : ''}` : 'Công bố buổi sáng';
-  const nextNightLabel=transition ? `${transition.current==='wolf'?'Chốt phiếu Sói':`${roleLabel[transition.current]} đã nhắm mắt`} · ${nextDestination}` : '';
+  const nextNightLabel=transition ? `${transition.currentDead ? 'Gọi vai tiếp theo' : transition.current==='wolf'?'Chốt phiếu Sói':`${roleLabel[transition.current]} đã nhắm mắt`} · ${nextDestination}` : '';
   const confirmNight=()=>{
     if (transition?.currentDead) return true;
     const pending=room?.players.filter(p=>room.actors?.includes(p.id)&&!room.choices?.[p.id]).map(p=>p.name)??[];
@@ -263,7 +264,7 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
       {room.gameId === 'werewolf' && phase === 'vote' && room.me.alive && !room.me.host && room.choice && room.memes?.enabled !== false && <MemeCard key={`waiting:${room.phaseId}`} memeId={reactionMeme(`${room.code}:${room.phaseId}:${room.me.id}`)} caption="Đã chốt niềm tin. Chờ quản trò chốt phiếu." kind="waiting"/>}
       {room.gameId !== 'werewolf' && room.messages.length > 0 && <details className="panel"><summary>Kết quả riêng của bạn</summary>{room.messages.map((message, index) => <p key={index}>{message}</p>)}</details>}
       {room.me.host && phase === 'night' && room.hostWolf && <section className="panel"><h3>Lựa chọn ban đêm</h3>
-        {room.nightTransition&&<p className="small-note">Lượt hiện tại: {roleLabel[room.nightTransition.current]}{room.nightTransition.currentDead ? ' · đã chết, chỉ đọc tên vai rồi chuyển lượt.' : '. Nhắc vai này nhắm mắt trước khi chuyển. Người chơi xác nhận hoặc bỏ lượt vẫn chờ quản trò gọi vai tiếp theo.'}</p>}
+        {transition?.currentDead ? <div className="online-dead-turn" role="status"><img src={`/art/roles/${transition.current}.webp`} alt=""/><div><small>LƯỢT GỌI VAI</small><h4>{roleLabel[transition.current]}</h4><strong>ĐÃ CHẾT · {deadHolders.map(player => player.name).join(', ') || roleLabel[transition.current]}</strong><p>Không thể dùng kỹ năng. Quản trò vẫn gọi tên vai, rồi chuyển lượt.</p></div></div> : transition && <p className="small-note">Lượt hiện tại: {roleLabel[transition.current]}. Nhắc vai này nhắm mắt trước khi chuyển. Người chơi xác nhận hoặc bỏ lượt vẫn chờ quản trò gọi vai tiếp theo.</p>}
         {!room.nightTransition?.currentDead && <HostChoiceSummary room={room}/>}
         {(room.actors ?? []).map(id => {
           const task = onlineTask({ phase: room.phase, wolf: room.hostWolf, players: names }, id);
@@ -273,7 +274,7 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
             {task && <ActionPicker task={{ ...task, names, votes:room.votesByTarget }} submitted={room.choices?.[id]} blocked={blocked || (task.label !== 'CẮN' && !!room.choices?.[id])}
               onSubmit={(targets, kind) => void send({ type: 'action', actorId: id, targets, kind })}/>}</details>;
         })}
-        {wolfTurn && <details className="online-host-override"><summary>Quản trò chọn mục tiêu khác / bỏ lượt</summary>
+        {wolfTurn && !transition?.currentDead && <details className="online-host-override"><summary>Quản trò chọn mục tiêu khác / bỏ lượt</summary>
           <div className="online-action mod-shell mod-flat"><div className="mod-targets">{wolfTargets.map(id => <button type="button" key={id} disabled={blocked} className={`target has-target-fx ${wolfOverride.includes(id) ? 'selected' : ''}`} aria-pressed={wolfOverride.includes(id)} onClick={() => setWolfOverride(old => old.includes(id) ? [] : [id])}><span>{names.find(p => p.id === id)?.name}</span>{wolfOverride.includes(id) && <TargetEffect role="wolf"/>}</button>)}</div></div>
           <div className="spy-actions"><Button disabled={blocked || wolfOverride.length !== 1} onClick={() => { if (confirm(`Chốt cắn người quản trò chọn thay cho kết quả phiếu? ${nextDestination}.`) && confirmNight()) void send({ type: 'next', targets: wolfOverride }); }}>Chốt mục tiêu quản trò chọn · {nextDestination}</Button>
           <Button variant="secondary" disabled={blocked} onClick={() => { if (confirm(`Bỏ lượt cắn đêm này? Nhắc Sói nhắm mắt rồi ${nextDestination.toLocaleLowerCase('vi')}.`)) void send({ type: 'next', targets: [] }); }}>Không cắn · {nextDestination}</Button></div>

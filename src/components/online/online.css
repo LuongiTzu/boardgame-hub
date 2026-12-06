@@ -2,6 +2,13 @@
 .online-room h1 { font-size: clamp(1.5rem, 5vw, 2.5rem); }
 .online-room .panel { margin: 22px 0; }
 .online-phase { scroll-margin-top: 20px; margin: 25px 0; }
+.online-dead-turn{position:relative;isolation:isolate;overflow:hidden;min-height:170px;display:flex;align-items:end;padding:20px;margin:16px 0;background:#080b0d;border:1px solid #62696b;color:#e5e5e3}
+.online-dead-turn:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#080b0df9 30%,#080b0d9c)}
+.online-dead-turn img{position:absolute;z-index:-2;right:0;bottom:0;width:55%;height:100%;object-fit:contain;object-position:right bottom;filter:grayscale(1) brightness(.35)}
+.online-dead-turn small{color:#adb3b2;letter-spacing:.14em;font-weight:700}
+.online-dead-turn h4{margin:5px 0 10px;font-size:1.55rem;color:white}
+.online-dead-turn strong{color:#f2aba5}
+.online-dead-turn p{margin:8px 0 0;color:#d3d7d5}
 .online-vote-popup { position:fixed;z-index:85;top:max(16px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(460px,calc(100vw - 24px));max-height:70dvh;overflow:auto;padding:16px 20px;background:#102c40f7;border:2px solid #81afc7;border-radius:10px;box-shadow:0 12px 35px #0009;color:white;animation:online-result-in .2s ease-out }
 .online-vote-popup h3 { margin:0 28px 8px 0;font-size:1.1rem }
 .online-vote-popup p { margin:6px 0 }

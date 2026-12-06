@@ -134,6 +134,20 @@ describe('multiplayer house rules and private projections', () => {
     expect(onlineView(game,wolf.id,new Set()).secret?.allies?.wolves.map(p=>p.id)).toEqual([half.id]);
     expect(onlineView(game,half.id,new Set()).secret?.allies?.lover?.id).toBe(civilians[0].id);
   });
+  it('converts a half-wolf saved by the witch without announcing a death',()=>{
+    const counts={...Object.fromEntries(allRoles.map(r=>[r,0])),wolf:1,halfWolf:1,witch:1,seer:1,villager:3} as Record<MRole,number>;
+    let game=startWolf(7,counts);
+    const wolf=game.wolf!.players.find(p=>p.role==='wolf')!,half=game.wolf!.players.find(p=>p.role==='halfWolf')!,witch=game.wolf!.players.find(p=>p.role==='witch')!;
+    game=command(game,wolf.id,{type:'action',targets:[half.id]});
+    game=command(game,'host',{type:'next'});
+    expect(slotRole(game.wolf!)).toBe('witch');
+    game=command(game,witch.id,{type:'action',targets:[],kind:'save'});
+    expect(game.wolf!.players.find(p=>p.id===half.id)?.converted).toBe(false);
+    while(game.phase==='night')game=command(game,'host',{type:'next'});
+    expect(game.wolf!.players.find(p=>p.id===half.id)?.converted).toBe(true);
+    expect(game.wolf!.deathsLastNight).not.toContain(half.id);
+    expect(onlineView(game,half.id,new Set()).secret?.allies?.wolves).toEqual([]);
+  });
   it('starts the full role set and requires every card before night', () => {
     const counts = Object.fromEntries(allRoles.map(role => [role, 1])) as Record<MRole, number>;
     let game = command(room('werewolf', allRoles.length), 'host', { type: 'start', counts });

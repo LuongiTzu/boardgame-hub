@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeSlot, assignRole, beginVote, createModeratorGame, faction, firstNightStep, hang, livingRoleActors, nightAction, nextSlot, slotRole, suggestRoles, validateSetup, voteResult, winner, type MRole, type ModeratorGame } from '../../shared/games/werewolf-moderator';
+import { activeSlot, assignRole, beginVote, createModeratorGame, faction, firstNightStep, hang, livingRoleActors, nightAction, nextSlot, roleOrder, slotRole, suggestRoles, validateSetup, voteResult, winner, type MRole, type ModeratorGame } from '../../shared/games/werewolf-moderator';
 
 const names=(n:number)=>Array.from({length:n},(_,i)=>`Người ${i+1}`);
 function setup(n=9,extra:Partial<Record<MRole,number>>={}){
@@ -127,13 +127,39 @@ describe('Ma Sói một quản trò',()=>{
     expect(faction(g,half)).toBe('village');
     expect(faction(g,g.players.find(p=>p.id===half.id)!)).toBe('wolf');
   });
-  it('does not convert a half-wolf when the guard blocks the bite',()=>{
+  it('converts a guarded half-wolf without killing them',()=>{
     let g=assignAll(setup(9,{halfWolf:1}));const half=g.players.find(p=>p.role==='halfWolf')!;
     g=skipTo(g,'wolf');g=nextSlot(nightAction(g,{targets:[half.id]}));g=skipTo(g,'guard');
     g=nextSlot(nightAction(g,{targets:[half.id]}));while(g.stage==='night')g=nextSlot(g);
-    expect(g.players.find(p=>p.id===half.id)?.converted).toBe(false);
-    expect(g.effects?.some(e=>e.kind==='convert')).toBe(false);
+    expect(g.players.find(p=>p.id===half.id)?.converted).toBe(true);
+    expect(g.players.find(p=>p.id===half.id)?.alive).toBe(true);
+    expect(g.deathsLastNight).not.toContain(half.id);
+    expect(g.effects?.some(e=>e.kind==='convert')).toBe(true);
     expect(g.effects?.find(e=>e.kind==='shield')?.targets[0].id).toBe(half.id);
+  });
+  it('converts a half-wolf even when the witch saves the bite',()=>{
+    let g=assignAll(setup(9,{halfWolf:1}));const half=g.players.find(p=>p.role==='halfWolf')!;
+    g=skipTo(g,'wolf');g=nextSlot(nightAction(g,{targets:[half.id]}));g=skipTo(g,'witch');
+    g=nextSlot(nightAction(g,{kind:'save'}));
+    expect(g.players.find(p=>p.id===half.id)?.converted).toBe(false);
+    while(g.stage==='night')g=nextSlot(g);
+    expect(g.players.find(p=>p.id===half.id)?.converted).toBe(true);
+    expect(g.players.find(p=>p.id===half.id)?.alive).toBe(true);
+    expect(g.deathsLastNight).not.toContain(half.id);
+  });
+  it('converts a saved half-wolf on the combined first night after roles are recorded',()=>{
+    let g=setup(9,{halfWolf:1});
+    const halfIndex=roleOrder.slice(0,roleOrder.indexOf('halfWolf')).reduce((total,role)=>total+g.counts[role],0);
+    const half=g.players[halfIndex];
+    let assigned=0;
+    while(g.stage==='assign'){
+      const role=slotRole(g)!;
+      const holders=g.players.slice(assigned,assigned+g.counts[role]).map(p=>p.id);
+      assigned+=g.counts[role];
+      g=firstNightStep(g,holders,role==='wolf'?{targets:[half.id]}:role==='witch'?{kind:'save'}:undefined);
+    }
+    expect(g.players.find(p=>p.id===half.id)).toMatchObject({role:'halfWolf',alive:true,converted:true});
+    expect(g.deathsLastNight).not.toContain(half.id);
   });
   it('applies curse to detection and distinguishes third party from village',()=>{
     let g=assignAll(setup(11,{arsonist:1}));const town=g.players.find(p=>p.role==='villager')!;

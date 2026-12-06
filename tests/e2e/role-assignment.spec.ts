@@ -85,7 +85,10 @@ test('dead roles are called without opening an action', async ({ page }) => {
   }),game);
   await page.reload();
   await expect(page.getByRole('heading',{name:'Tiên tri',exact:true})).toBeVisible();
-  await expect(page.getByText(/Vẫn gọi vai này dậy/)).toBeVisible();
+  await expect(page.locator('.mod-turn-card')).toHaveClass(/mod-turn-dead/);
+  await expect(page.getByText('ĐÃ CHẾT',{exact:true})).toBeVisible();
+  await expect(page.getByText('Người 1 đã chết',{exact:true})).toBeVisible();
+  await expect(page.getByText(/Không thể dùng kỹ năng/)).toBeVisible();
   await expect(page.locator('.mod-targets')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Xác nhận SOI'})).toHaveCount(0);
   await page.getByRole('button',{name:'Gọi vai tiếp theo'}).click();
