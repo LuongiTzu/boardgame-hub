@@ -16,6 +16,15 @@
 .spy-roster input[type=checkbox],.spy-check input[type=checkbox]{width:20px;height:20px;min-height:20px;margin:0;flex-shrink:0;accent-color:var(--spy-accent)}
 .spy-roster strong{font-size:.85rem;white-space:nowrap}
 .spy-roster .spy-remove-player{flex-shrink:0;min-height:44px;padding:8px;color:#ffaaa2;gap:6px}
+.spy-drag-handle{flex-shrink:0;color:#aebed4;cursor:grab;touch-action:none}.spy-dragging{opacity:.45}
+.spy-first-speaker{border-left:3px solid var(--spy-accent);padding-left:18px}.spy-first-speaker span{color:#b5c6df}.spy-first-speaker h3{font-size:clamp(1.8rem,6vw,2.8rem);color:var(--spy-accent);margin:8px 0}
+.spy-opening-hint{font-size:1.35rem!important;font-weight:700;color:#ffd09d!important;overflow-wrap:anywhere}
+.spy-draw-result{max-width:600px;margin:auto}.spy-draw-result h3{text-align:center;color:var(--spy-accent)}
+.spy-clue-row{display:grid;grid-template-columns:minmax(100px,.7fr) repeat(2,minmax(0,1fr));gap:12px;align-items:end;padding:12px 0;border-bottom:1px solid var(--border)}
+.spy-clue-table[data-columns="1"] .spy-clue-row{grid-template-columns:minmax(100px,.7fr) minmax(0,2fr)}
+.spy-clue-row strong{align-self:center;overflow-wrap:anywhere}.spy-clue-row label{min-width:0;margin:0;font-size:.85rem}.spy-clue-row input{margin:6px 0 0;width:100%}
+.spy-moderator details>summary{cursor:pointer;padding:10px 0;color:#ffbf88}
+body.spy-theme:has(.spy-moderator) footer{display:none}
 .spy-roster-notice{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px 0;margin-bottom:16px;border-bottom:1px solid var(--border)}
 .spy-roster-notice>span{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
 .spy-time-settings,.spy-word-pair{display:grid;grid-template-columns:1fr 1fr;gap:20px}
@@ -42,8 +51,9 @@
 .spy-victory{font-size:1.6rem;color:#e8d798}.spy-scoreboard strong{font-size:1.3rem}
 .spy-word-dialog{margin:auto;width:min(92vw,480px);max-height:92dvh;overflow:auto;padding:28px 22px;border-radius:0;border:1px solid #718478;background:#14201c;color:#edf2e8;text-align:center}
 .spy-word-dialog::backdrop{background:#060c0b}.spy-word-dialog h2{font-size:1.7rem;overflow-wrap:anywhere}
-.spy-open-card{min-height:180px;display:flex;flex-direction:column;justify-content:center;padding:20px 8px;border-block:1px solid #6c8070;animation:spy-card-open .45s ease-out both}
+.spy-open-card{min-height:220px;display:flex;flex-direction:column;justify-content:center;padding:20px 8px;border-block:1px solid #6c8070;animation:spy-card-open .45s ease-out both}
 .spy-open-card strong{font-size:clamp(2.5rem,10vw,3.8rem);line-height:1.15;color:#dce6b7;overflow-wrap:anywhere}
+.spy-open-card .spy-secret-word{line-height:1.05;letter-spacing:-.035em;overflow-wrap:anywhere}
 .spy-word-dialog>p,.spy-word-dialog>h2{font-size:.85rem;margin:10px 0}
 .spy-word-dialog>p:not(.eyebrow){font-size:.9rem;color:#b5c5b8;line-height:1.6}
 .spy-word-dialog .button{border-radius:0;margin-top:12px;white-space:normal}
@@ -54,6 +64,7 @@
 @keyframes spy-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.spy-open-card,.spy-draw-animation svg{animation:none}}
 @media(max-width:600px){.spy-role-counts{grid-template-columns:1fr;gap:0}.spy-time-settings,.spy-word-pair{grid-template-columns:1fr;gap:12px}.spy-section{padding:18px 0}.spy-section h2{font-size:1.5rem}}
+@media(max-width:600px){.spy-clue-row{grid-template-columns:repeat(2,minmax(0,1fr))}.spy-clue-row strong{grid-column:1/-1}}
 
 /* Undercover has its own navy / amber palette; leaving the mode restores Werewolf. */
 body.spy-theme{--lime:#ffad66;--muted:#acbdd5;--border:#35465f;background:#0c1627;color:#e8effb;color-scheme:dark}

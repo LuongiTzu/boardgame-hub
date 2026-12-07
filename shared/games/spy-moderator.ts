@@ -11,6 +11,7 @@ export type SpyGame = {
   eliminations:{id:string;round:1|2;revealed:boolean}[];whiteQueue:string[];whiteGuesses:{id:string;answer:string;correct:boolean}[];
   clock:SpyClock;clockMode:'discussion'|'defense';log:string[];result?:SpyResult;
   clueNotes?:Record<string,Record<string,string>>;
+  clueColumns?:1|2;
 };
 export type SpySnapshot = {setup:SpySetup;roster:SpyRosterPlayer[];game?:SpyGame;results:{id:string;result:SpyResult}[]};
 export type SpySession = SpySnapshot & {version:1;undo:SpySnapshot[]};
@@ -35,6 +36,39 @@ export function createSpyGame(setup:SpySetup,roster:SpyRosterPlayer[]):SpyGame {
   return {id:crypto.randomUUID(),setup:structuredClone(setup),players,phase:'draw-roles',order:[],spoken:[],clueRound:1,
     cluesBeforeVote:players.length<=5?2:1,voteRound:1,eliminations:[],whiteQueue:[],whiteGuesses:[],
     clock:spyClock(setup.discussionSeconds),clockMode:'discussion',log:['Bắt đầu ván mới.']};
+}
+/** The moderator can open cards and record clues immediately after starting. */
+export function startSpyModeratorGame(setup:SpySetup,roster:SpyRosterPlayer[],random:RandomIndex=randomSpyIndex):SpyGame {
+  const game=createSpyGame(setup,roster);
+  const withRoles=drawSpyRoles(game,random);
+  const withWords=drawSpyWords(withRoles,random);
+  const withStarter=drawSpyFirst(withWords,random);
+  return {...withStarter,phase:'clues',clueColumns:1};
+}
+export function rerollSpyModeratorRoles(game:SpyGame,random:RandomIndex=randomSpyIndex):SpyGame {
+  requirePhase(game,'clues');
+  const next=structuredClone(game);
+  const pool=(['civilian','spy','white'] as const).flatMap(role=>Array<SpyRole>(next.setup.counts[role]).fill(role));
+  let roles=shuffle(pool,random);
+  for(let attempt=0;attempt<8&&roles.every((role,index)=>role===game.players[index].role);attempt++)roles=shuffle(pool,random);
+  if(roles.every((role,index)=>role===game.players[index].role)){
+    const other=roles.findIndex(role=>role!==roles[0]);
+    [roles[0],roles[other]]=[roles[other],roles[0]];
+  }
+  next.id=crypto.randomUUID();
+  next.players.forEach((player,index)=>{player.role=roles[index];player.viewed=false;player.alive=true;});
+  next.clueNotes=undefined;next.clueRound=1;next.order=[];next.spoken=[];next.starter=undefined;
+  next.eliminations=[];next.whiteQueue=[];next.whiteGuesses=[];next.result=undefined;
+  next.log=['Quay lại vai cho ván mới.'];
+  chooseOrder(next,random);
+  return next;
+}
+export function finishSpyModeratorGame(game:SpyGame,winner:SpyResult['winner']):SpyGame {
+  requirePhase(game,'clues');
+  const next=structuredClone(game);
+  const label=winner==='civilian'?'Dân thường':winner==='infiltrators'?'Gián điệp':'Kẻ Trắng';
+  finish(next,winner,`Quản trò chốt phe ${label} thắng.`);
+  return next;
 }
 export function drawSpyRoles(game:SpyGame,random:RandomIndex=randomSpyIndex):SpyGame {
   requirePhase(game,'draw-roles');const n=structuredClone(game);
@@ -79,7 +113,7 @@ export function drawSpyFirst(game:SpyGame,random:RandomIndex=randomSpyIndex):Spy
   const n=structuredClone(game);chooseOrder(n,random);if(n.phase==='draw-first')n.phase='deal';return n;
 }
 export function viewSpyCard(game:SpyGame,id:string):SpyGame {
-  requirePhase(game,'deal');const n=structuredClone(game);find(n,id).viewed=true;return n;
+  requirePhase(game,'deal','clues');const n=structuredClone(game);find(n,id).viewed=true;return n;
 }
 export function startSpyClues(game:SpyGame):SpyGame {
   requirePhase(game,'deal');if(game.players.some(p=>!p.viewed))throw Error('Cần cho tất cả người chơi xem thẻ trước.');
@@ -100,7 +134,7 @@ export function finishSpySpeaker(game:SpyGame,random:RandomIndex=randomSpyIndex)
 }
 export function noteSpyClue(game:SpyGame,id:string,round:number,text:string):SpyGame {
   find(game,id);
-  if(!Number.isInteger(round)||round<1||round>game.clueRound||text.length>240)throw Error('Ghi chú vòng gợi ý không hợp lệ.');
+  if(!Number.isInteger(round)||round<1||round>(game.clueColumns??game.clueRound)||text.length>240)throw Error('Ghi chú vòng gợi ý không hợp lệ.');
   return {...game,clueNotes:{...game.clueNotes,[round]:{...game.clueNotes?.[round],[id]:text}}};
 }
 export function beginSpyVote(game:SpyGame):SpyGame {
@@ -116,7 +150,7 @@ export function tieSpyVote(game:SpyGame,random:RandomIndex=randomSpyIndex):SpyGa
 function finish(game:SpyGame,winner:SpyResult['winner'],reason:string){
   game.phase='ended';game.clock={...game.clock,deadline:undefined};
   game.result={winner,reason,awards:game.players.map(p=>({id:p.id,name:p.name,points:!game.setup.scoring?0:
-    winner==='civilian'?(p.role==='civilian'?2:0):winner==='white'?(p.role==='white'?5:0):p.role==='spy'?8:p.role==='white'?5:0}))};
+    winner==='civilian'?(p.role==='civilian'?2:0):winner==='white'?(p.role==='white'?6:0):p.role==='spy'?6/game.setup.counts.spy:0}))};
   game.log.push(reason);
 }
 function afterReveals(game:SpyGame,random:RandomIndex){
@@ -160,10 +194,9 @@ export function guessSpyWhite(game:SpyGame,answer:string,random:RandomIndex=rand
   else afterReveals(n,random);
   return n;
 }
-export const spyWinnerLabel:Record<SpyResult['winner'],string>={civilian:'Phe Dân thường',infiltrators:'Phe Gián điệp & Kẻ Trắng',white:'Phe Kẻ Trắng'};
+export const spyWinnerLabel:Record<SpyResult['winner'],string>={civilian:'Phe Dân thường',infiltrators:'Phe Gián điệp',white:'Phe Kẻ Trắng'};
 export function spyWinnerName(game:SpyGame):string {
   if(!game.result)return '';
-  if(game.result.winner==='infiltrators')return game.setup.counts.white===0?'Phe Gián điệp':game.setup.counts.spy===0?'Phe Kẻ Trắng':spyWinnerLabel.infiltrators;
   return spyWinnerLabel[game.result.winner];
 }
 export function spyRecap(game:SpyGame):string {

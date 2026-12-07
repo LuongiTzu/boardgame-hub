@@ -10,6 +10,7 @@ export type SpySetup = {
   wordMode:'random'|'custom'; allowWhiteFirst:boolean;
   wordTopic?:WordTopic|'all';wordLevel?:WordLevel|'all';wordPool?:[string,string][];
   wordPreview?:{civilian:string;spy:string};
+  openingHint?:string;
 };
 export const spyWordPairs: readonly [string,string][] = builtInSpyWords.map(p=>[p.first,p.second]);
 export function spySetupWordPool(setup:SpySetup):[string,string][] {
@@ -23,7 +24,7 @@ export function suggestSpyCounts(count:number): SpyCounts {
 }
 export function defaultSpySetup():SpySetup {
   return {count:7,counts:suggestSpyCounts(7),discussionSeconds:120,defenseSeconds:30,
-    civilianWord:spyWordPairs[0][0],spyWord:spyWordPairs[0][1],scoring:false,hostName:'',notes:'',wordMode:'random',allowWhiteFirst:false};
+    civilianWord:spyWordPairs[0][0],spyWord:spyWordPairs[0][1],scoring:true,hostName:'',notes:'',wordMode:'random',allowWhiteFirst:false};
 }
 export function validateSpySetup(setup:SpySetup, players:SpyRosterPlayer[]):string[] {
   const errors:string[]=[];
@@ -43,8 +44,8 @@ export function validateSpySetup(setup:SpySetup, players:SpyRosterPlayer[]):stri
   if(setup.wordMode==='custom'&&(!isShortSpyWord(setup.civilianWord)||!isShortSpyWord(setup.spyWord)||setup.civilianWord.trim().toLocaleLowerCase('vi')===setup.spyWord.trim().toLocaleLowerCase('vi')))
     errors.push('Nhập hai từ khóa khác nhau, mỗi từ tối đa 3 tiếng.');
   if(setup.wordMode==='random'&&!spySetupWordPool(setup).length)errors.push('Bộ lọc chưa có cặp từ nào. Hãy chọn chủ đề hoặc mức độ khác.');
-  if([setup.discussionSeconds,setup.defenseSeconds].some(value=>!Number.isInteger(value)||value<1||value>3600))
-    errors.push('Thời gian phải từ 1 giây đến 60 phút.');
+  if(white>0&&(!setup.openingHint?.trim()||setup.openingHint.length>240))
+    errors.push('Ván có Kẻ Trắng cần một gợi ý mở đầu từ quản trò (tối đa 240 ký tự).');
   return errors;
 }
 export function addSpyPlayer(roster:SpyRosterPlayer[], name:string):SpyRosterPlayer[] {
