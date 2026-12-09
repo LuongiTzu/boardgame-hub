@@ -209,6 +209,16 @@ Bỏ `-- --grep ...` để chạy lần lượt cả hai game ở chế độ t�
 
 Chạy kiểm tra nhanh không mở cửa sổ: đặt `$env:TABLE_HEADLESS='1'` và `$env:TABLE_DELAY_MS='0'` trước lệnh tự động; xóa hai biến bằng `Remove-Item Env:TABLE_HEADLESS,Env:TABLE_DELAY_MS` khi muốn xem lại. Việc đưa cửa sổ lên trước phụ thuộc chính sách focus của Windows; mô phỏng điện thoại vẫn cần bổ sung kiểm tra trên thiết bị thật.
 
+**Xem chậm một ván Bingo với 5 người chơi và 1 quản trò**
+
+Để tự chơi từng lượt, chạy `npm run test:bingo:manual`. Lệnh tạo phòng, cho đủ 5 người vào và đưa cửa sổ quản trò lên trước. Bạn tự lập đề, chia thẻ và chuyển cửa sổ để thao tác cho từng người. Đóng cửa sổ quản trò hoặc nhấn Ctrl+C trong terminal khi kiểm tra xong.
+
+```powershell
+npm.cmd run test:bingo:slow
+```
+
+Playwright mở trình duyệt, lần lượt hiển thị 5 thẻ riêng và chạy đến lúc quản trò xác nhận người thắng. Mặc định mỗi điểm dừng kéo dài 2,5 giây và bảng giải mã cuối ván giữ 10 giây. Đặt `$env:TABLE_DELAY_MS='5000'` trước khi chạy để tăng các khoảng này lên 5 và 20 giây. Mỗi lần chạy lưu một tệp `trace.zip` trong `test-results-multiplayer` để xem lại.
+
 ### Kiểm tra bản đã triển khai
 
 1. Mở `/api/health`, phải nhận `ok: true`.

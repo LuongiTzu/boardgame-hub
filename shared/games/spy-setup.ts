@@ -8,6 +8,7 @@ export type SpySetup = {
   count:number; counts:SpyCounts; discussionSeconds:number; defenseSeconds:number;
   civilianWord:string; spyWord:string; scoring:boolean; hostName:string; notes:string;
   wordMode:'random'|'custom'; allowWhiteFirst:boolean;
+  clueRoundLimit?:1|2|3;
   wordTopic?:WordTopic|'all';wordLevel?:WordLevel|'all';wordPool?:[string,string][];
   wordPreview?:{civilian:string;spy:string};
   openingHint?:string;
@@ -24,10 +25,11 @@ export function suggestSpyCounts(count:number): SpyCounts {
 }
 export function defaultSpySetup():SpySetup {
   return {count:7,counts:suggestSpyCounts(7),discussionSeconds:120,defenseSeconds:30,
-    civilianWord:spyWordPairs[0][0],spyWord:spyWordPairs[0][1],scoring:true,hostName:'',notes:'',wordMode:'random',allowWhiteFirst:false};
+    civilianWord:spyWordPairs[0][0],spyWord:spyWordPairs[0][1],scoring:true,hostName:'',notes:'',wordMode:'random',allowWhiteFirst:false,clueRoundLimit:3};
 }
 export function validateSpySetup(setup:SpySetup, players:SpyRosterPlayer[]):string[] {
   const errors:string[]=[];
+  if(setup.clueRoundLimit!==undefined&&![1,2,3].includes(setup.clueRoundLimit))errors.push('Số lượt gợi ý tối đa phải là 1, 2 hoặc 3.');
   if(setup.wordPreview && (typeof setup.wordPreview.civilian!=='string'||typeof setup.wordPreview.spy!=='string'||
     !isShortSpyWord(setup.wordPreview.civilian)||!isShortSpyWord(setup.wordPreview.spy)||
     setup.wordPreview.civilian.trim().toLocaleLowerCase('vi')===setup.wordPreview.spy.trim().toLocaleLowerCase('vi')))

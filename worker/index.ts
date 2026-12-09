@@ -1,9 +1,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { newGame } from '../shared/game';
+import type { BingoPendingGuess } from '../shared/games/bingo';
 import { newOnlineGame } from '../shared/online';
 import { roomCommand as applyCommand, roomPause as pauseGame, roomView as viewFor, isOnline, type RoomGame } from '../shared/room-engine';
 import { onlineSelection } from '../shared/catalog';
 import { generateProjectSpyWords, SpyAIError, type GeminiEnv } from './spy-words';
+import { BingoAIError, evaluateProjectBingoGuess, generateProjectBingoProposal } from './bingo-puzzle';
 
 interface Env extends GeminiEnv {
   ROOMS: DurableObjectNamespace<GameRoom>;
@@ -26,7 +28,7 @@ function nickname(value: unknown) {
   if (name.length < 2 || name.length > 24 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error('Tên cần từ 2 đến 24 ký tự.');
   return name;
 }
-async function body(request: Request): Promise<Record<string, unknown>> {
+async function body(request: Request, maxBytes = 8192): Promise<Record<string, unknown>> {
   // Read incrementally: do not trust Content-Length or buffer an unbounded body.
   const reader = request.body?.getReader();
   if (!reader) throw new Error('Thiếu dữ liệu yêu cầu.');
@@ -34,7 +36,7 @@ async function body(request: Request): Promise<Record<string, unknown>> {
   while (true) {
     const { done, value } = await reader.read(); if (done) break;
     total += value.byteLength;
-    if (total > 8192) { await reader.cancel(); throw new Error('Yêu cầu quá lớn.'); }
+    if (total > maxBytes) { await reader.cancel(); throw new Error('Yêu cầu quá lớn.'); }
     chunks.push(value);
   }
   const bytes = new Uint8Array(total); let offset = 0;
@@ -61,6 +63,14 @@ export default {
         if(!success)return json({error:'Đã tạo nhiều bộ từ liên tiếp. Hãy chờ một phút.'},429);
         const input=await body(request);
         try{return json({pairs:await generateProjectSpyWords(input,env)});}catch(error){return json({error:error instanceof SpyAIError?error.message:'Không tạo được bộ từ.'},error instanceof SpyAIError?error.status:502);}
+      }
+      if (url.pathname === '/api/bingo/generate') {
+        if (request.method !== 'POST') return json({ error: 'Chỉ hỗ trợ POST.' }, 405);
+        const { success } = await env.AI_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'local' });
+        if (!success) return json({ error: 'Đã tạo nhiều bộ đề liên tiếp. Hãy chờ một phút.' }, 429);
+        const input = await body(request);
+        try { return json({ proposal: await generateProjectBingoProposal(input, env) }); }
+        catch (error) { return json({ error: error instanceof BingoAIError ? error.message : 'Không tạo được bộ đề Bingo.' }, error instanceof BingoAIError ? error.status : 502); }
       }
       if (request.method === 'POST' && (url.pathname === '/api/rooms' || /\/(join|recover|ticket)$/.test(url.pathname))) {
         const { success } = await env.ENTRY_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'local' });
@@ -98,6 +108,28 @@ export class GameRoom extends DurableObject<Env> {
     if (touch) this.data.expiresAt = Date.now() + ROOM_TTL;
     await this.ctx.storage.put('room', this.data);
     await this.schedule();
+  }
+  private async evaluateBingoPendingGuess(pending: BingoPendingGuess, request: Request, playerId: string) {
+    try {
+      const { success } = await this.env.AI_LIMITER.limit({
+        key: request.headers.get('CF-Connecting-IP') ?? playerId,
+      });
+      if (!success) throw new BingoAIError('Đã yêu cầu Gemini đánh giá nhiều lần. Hãy thử lại sau.', 429);
+      if (!isOnline(this.data!.game) || !this.data!.game.bingo) {
+        throw new BingoAIError('Ván Bingo không còn khả dụng để đánh giá.', 409);
+      }
+      pending.aiVerdict = await evaluateProjectBingoGuess(
+        pending.answer,
+        this.data!.game.bingo.keyword,
+        this.data!.game.bingo.synonyms,
+        this.env,
+      );
+      delete pending.aiError;
+    } catch (error) {
+      pending.aiError = error instanceof Error ? error.message : 'Gemini không thể đánh giá câu đoán.';
+    } finally {
+      pending.aiPending = false;
+    }
   }
   private sockets() {
     return this.ctx.getWebSockets().filter(ws => ws.readyState === WebSocket.OPEN);
@@ -154,7 +186,12 @@ export class GameRoom extends DurableObject<Env> {
     // Serialize mutations (including hashing/IO) so concurrent joins and actions cannot overwrite state.
     return this.ctx.blockConcurrencyWhile(async () => {
       try { return await this.handle(request); }
-      catch (error) { return json({ error: error instanceof Error ? error.message : 'Không thể xử lý yêu cầu.' }, 400); }
+      catch (error) {
+        return json(
+          { error: error instanceof Error ? error.message : 'Không thể xử lý yêu cầu.' },
+          error instanceof BingoAIError ? error.status : 400,
+        );
+      }
     });
   }
   private async handle(request: Request): Promise<Response> {
@@ -162,7 +199,7 @@ export class GameRoom extends DurableObject<Env> {
     if (url.pathname === '/internal/create' && request.method === 'POST') {
       if (this.data) return json({ error: 'Mã phòng trùng. Hãy tạo lại.' }, 409);
       const input = await body(request); const host = { id: crypto.randomUUID(), name: nickname(input.name), host: true, alive: true };
-      this.data = { game: input.protocol === 2 || input.gameId === 'spy' ? newOnlineGame(String(input.code), host, input.gameId === 'spy' ? 'spy' : 'werewolf') : newGame(String(input.code), host), credentials: {}, expiresAt: Date.now() + ROOM_TTL };
+      this.data = { game: input.protocol === 2 || input.gameId === 'spy' ? newOnlineGame(String(input.code), host, input.gameId === 'bingo' ? 'bingo' : input.gameId === 'spy' ? 'spy' : 'werewolf') : newGame(String(input.code), host), credentials: {}, expiresAt: Date.now() + ROOM_TTL };
       const session = await this.credentials(host.id); await this.persist(); return json(session, 201);
     }
     if (!this.data || this.data.expiresAt <= Date.now()) return json({ error: 'Phòng không tồn tại hoặc đã hết hạn.' }, 404);
@@ -211,11 +248,49 @@ export class GameRoom extends DurableObject<Env> {
       return json({ ticket });
     }
     if (path === 'command' && request.method === 'POST') {
-      const input = await body(request);
+      const preparingBingo = this.data.game.gameId === 'bingo' && this.data.game.phase === 'lobby';
+      const input = await body(request, preparingBingo ? 64 * 1024 : undefined);
       await this.checkHost();
       if (!this.online().has(auth.playerId)) return json({ error: 'Hãy kết nối lại phòng trước khi thao tác.' }, 409);
+      if (input.type === 'bingo-evaluate') {
+        const game = this.data.game;
+        if (!isOnline(game) || game.gameId !== 'bingo') return json({ error: 'Không có ván Bingo đang chạy.' }, 409);
+        const actor = game.players.find(player => player.id === auth.playerId);
+        if (!actor?.host) return json({ error: 'Chỉ quản trò được yêu cầu Gemini đánh giá.' }, 403);
+        if (typeof input.id !== 'string' || !/^[\w-]{8,80}$/.test(input.id)) return json({ error: 'Mã thao tác không hợp lệ.' }, 400);
+        if (input.phaseId !== game.phaseId) return json({ error: 'Lượt đã thay đổi. Hãy đồng bộ lại.' }, 409);
+        const commandKey = `${auth.playerId}:${input.id}`;
+        if (game.processed.includes(commandKey)) return json({ ok: true, room: viewFor(game, auth.playerId, this.online()) });
+        if (game.paused || game.phase !== 'discussion' || game.bingo?.phase !== 'discussion') {
+          return json({ error: 'Chỉ đánh giá câu BINGO trong lúc thảo luận.' }, 409);
+        }
+        const pending = game.bingo.pendingGuess;
+        if (!pending) return json({ error: 'Không có câu BINGO nào đang chờ xác nhận.' }, 409);
+        if (!pending.aiVerdict) {
+          pending.aiPending = true;
+          delete pending.aiError;
+          game.version++;
+          await this.persist(true);
+          this.broadcast();
+          await this.evaluateBingoPendingGuess(pending, request, auth.playerId);
+        }
+        game.version++;
+        game.processed = [...game.processed, commandKey].slice(-500);
+        await this.persist(true);
+        this.broadcast();
+        return json({ ok: true, room: viewFor(game, auth.playerId, this.online()) });
+      }
       const before = this.data.game;
       this.data.game = applyCommand(before, auth.playerId, input, Date.now(), () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32);
+      if (input.type === 'bingo-guess' && isOnline(this.data.game) && this.data.game.bingo?.pendingGuess) {
+        const game = this.data.game;
+        const pending = game.bingo!.pendingGuess!;
+        pending.aiPending = true;
+        await this.persist(true);
+        this.broadcast();
+        await this.evaluateBingoPendingGuess(pending, request, auth.playerId);
+        game.version++;
+      }
       // Remove revoked seats from persisted auth, not just the visible roster.
       for (const id of Object.keys(this.data.credentials)) if (!this.data.game.players.some(p => p.id === id)) delete this.data.credentials[id];
       await this.persist(true); this.broadcast();

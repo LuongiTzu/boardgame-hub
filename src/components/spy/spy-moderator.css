@@ -127,11 +127,24 @@ body.spy-theme{--lime:#ffad66;--muted:#acbdd5;--border:#35465f;background:#0c162
 .spy-word-list details p{margin:8px 0}
 .spy-word-list .spy-actions{margin-top:auto}
 .spy-gemini{scroll-margin-top:20px}
-.online-clue-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:end;padding:14px 0;border-bottom:1px solid var(--border)}
+.online-clue-notes{margin-top:20px}
+.online-clue-table{border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.online-clue-row{display:grid;grid-template-columns:32px minmax(100px,.65fr) minmax(0,1.5fr) auto;gap:8px 12px;align-items:center;padding:12px;border-bottom:1px solid var(--border)}
+.online-clue-row:last-child{border-bottom:0}
+.online-clue-position{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#ffad6630;color:#ffbf88;font-weight:700}
+.online-clue-row>strong{overflow-wrap:anywhere}
 .online-clue-row label{margin:0;min-width:0;overflow-wrap:anywhere}
-.online-clue-row small{grid-column:1/-1;color:var(--muted)}
+.online-clue-row label>span{display:block;font-size:.8rem;color:var(--muted)}
+.online-clue-row small{grid-column:3/5;color:var(--muted);font-size:.78rem}
+.spy-round-controls .spy-actions{align-items:end}
+.spy-round-controls label{min-width:150px;margin:0}
+.spy-clue-history>section{padding:10px 0;border-top:1px solid var(--border)}
+.spy-clue-history>section>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.spy-clue-history article{padding:12px;background:#ffffff08;border:1px solid var(--border);border-radius:8px}
+.spy-clue-history article p{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 @keyframes spy-preview-in{from{opacity:.4;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:600px){.spy-word-list{grid-template-columns:1fr}.spy-word-preview{gap:8px}.spy-word-preview>div{padding:12px}.spy-word-tools>.button{flex:1 1 150px;white-space:normal}}
+@media(max-width:600px){.online-clue-row{grid-template-columns:28px minmax(0,1fr) auto;gap:7px 10px}.online-clue-row label{grid-column:2/4}.online-clue-row small{grid-column:2/4}}
 @media(prefers-reduced-motion:reduce){.spy-word-preview{animation:none}}
 .spy-library-dialog{position:fixed;inset:0;margin:auto;width:min(1200px,calc(100vw - 24px));max-width:1200px;max-height:calc(100dvh - 24px);padding:18px 22px;background:#131b29;color:#edf3ff;border:1px solid #6e819d;overflow:auto}
 .spy-library-dialog::backdrop{background:#050a13dc}

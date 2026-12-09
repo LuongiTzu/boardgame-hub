@@ -1,38 +1,75 @@
 import { isShortSpyWord } from './games/spy-words';
-import { memeCatalog, reactionMeme, MEME_COOLDOWN, MEME_DURATION, type MemeState } from './memes';
+import { bingoAvatars, memeCatalog, reactionMeme, MEME_COOLDOWN, MEME_DURATION, type MemeState } from './memes';
 import type { GameId } from './catalog';
 import * as wolf from './games/werewolf-moderator';
 import * as spy from './games/spy-moderator';
 import { defaultSpySetup, suggestSpyCounts, spyRoleLabel, type SpySetup } from './games/spy-setup';
 import { summarizeModeratorGame } from './games/werewolf-recap';
+import { bingoCoverImage, canStartBingoOnline, createBingoGame, currentBingoSpeakerId, publishBingo, submitBingoGuess, normalizeBingoAnswer, type BingoGame, type BingoGuessRecord, type BingoGuessVerdict, type BingoSetup } from './games/bingo';
 
-export type OnlinePlayer = { id: string; name: string; host: boolean; alive: boolean; score?: number };
+export type OnlinePlayer = { id: string; name: string; host: boolean; alive: boolean; score?: number; avatarId?: string };
 export type Choice = { targets: string[]; kind?: string };
 export type VoteOutcome = { day: number; targetId?: string; eliminated: boolean; text: string; votes: number; blank: number };
 export type OnlineCommand = {
   id: string; phaseId: string;
-  type: 'start' | 'action' | 'next' | 'pause' | 'resume' | 'reset' | 'remove' | 'seen' | 'clue' | 'guess' | 'timer' | 'meme' | 'meme-toggle';
+  type: 'bingo-avatar' | 'start' | 'action' | 'next' | 'pause' | 'resume' | 'reset' | 'remove' | 'seen' | 'clue' | 'guess' | 'timer' | 'meme' | 'meme-toggle' | 'clue-limit' | 'bingo-publish' | 'bingo-guess' | 'bingo-evaluate' | 'bingo-confirm' | 'bingo-extra' | 'bingo-end' | 'bingo-reward';
   memeId?: string; enabled?: boolean;
   targets?: string[]; kind?: string; actorId?: string; text?: string; seconds?: number;
-  counts?: Record<wolf.MRole, number>; spySetup?: SpySetup;
+  counts?: Record<wolf.MRole, number>;   spySetup?: SpySetup; bingoSetup?: BingoSetup;
+  bingoPlayerId?: string; bingoFakeIndex?: 0|1;
+  bingoVerdict?: BingoGuessVerdict;
+  spyAction?: 'clues'|'vote'; spyVoteCount?: number; spyClueRoundLimit?: 1|2|3;
 };
 export type OnlineGame = {
   protocol: 2; gameId: GameId; mode: 'multiplayer'; code: string;
   players: OnlinePlayer[]; phase: string; phaseId: string; version: number;
   paused: boolean; pauseReason?: string; remainingMs: number; deadline: number | null;
   seen: string[]; choices: Record<string, Choice>; messages: Record<string, string[]>;
-  wolf?: wolf.ModeratorGame; spy?: spy.SpyGame; processed: string[];
+  wolf?: wolf.ModeratorGame; spy?: spy.SpyGame; bingo?: BingoGame; processed: string[];
   scored?: string; winner?: string;
   memes?: MemeState;
   knownWolfIds?: string[];
   voteOutcome?: VoteOutcome;
   lynchedIds?: string[];
 };
+export type PublicBingoPublication = {
+  playerId: string;
+  playerName: string;
+  first: string;
+  second: string;
+  fakeIndex?: 0 | 1;
+};
+export type PublicBingoView = {
+  id: string;
+  phase: BingoGame['phase'];
+  difficulty?: string;
+  extraTotal: number;
+  extraIndex: number;
+  revealedExtras: string[];
+  speakerId?: string;
+  publications: PublicBingoPublication[];
+  guesses: BingoGuessRecord[];
+  players: {
+    id: string;
+    name: string;
+    attempts: number;
+    bingoLocked: boolean;
+    published: boolean;
+    avatarId?: string;
+    hints?: [string, string];
+  }[];
+  keyword?: string;
+  synonyms?: string[];
+  winnerId?: string;
+  endedWithoutWinner?: boolean;
+  reward?: string;
+};
 export type OnlineView = {
   protocol: 2; gameId: GameId; code: string; phase: string; phaseId: string; version: number;
   paused: boolean; pauseReason?: string; remainingMs: number; deadline: number | null; serverTime: number;
   players: (OnlinePlayer & { online: boolean; role?: string; word?: string; seen: boolean })[];
   me: OnlinePlayer; secret?: { title: string; detail: string; image: string; role?: wolf.MRole;
+    hints?: [string, string];
     allies?: { wolves: Pick<OnlinePlayer,'id'|'name'|'alive'>[]; lover?: Pick<OnlinePlayer,'id'|'name'|'alive'> }; history?: string[] };
   nightTransition?: { current: wolf.MRole; next?: wolf.MRole; currentDead?: boolean; nextDead?: boolean };
   voteOutcome?: VoteOutcome;
@@ -43,8 +80,12 @@ export type OnlineView = {
   phaseLabel: string; round: number; winner?: string; recap?: string;
   task?: { label: string; count: number; targets: string[]; kinds?: string[]; hint?: string; effectRole?: wolf.MRole };
   choice?: Choice; choices?: Record<string, Choice>; actors?: string[]; messages: string[];
-  hostWolf?: wolf.ModeratorGame; hostSpy?: spy.SpyGame;
+  hostWolf?: wolf.ModeratorGame; hostSpy?: spy.SpyGame; hostBingo?: BingoGame; bingo?: PublicBingoView;
+  bingoGuessPending?: boolean;
+  bingoAwaitingConfirmation?: boolean;
   speaker?: string; clueNotes?: spy.SpyGame['clueNotes']; quota: number; log: string[]; announcements: string[];
+  spyFlexible: boolean; spyVoteCapacity: number; spyMaxEliminations: number; spyEliminationsUsed: number;
+  clueRoundsCompleted: number; clueRoundLimit: number; canStartClueRound: boolean;
 };
 
 function requireThat(condition: unknown, message: string): asserts condition {
@@ -107,6 +148,12 @@ function synchronize(game: OnlineGame, enteringStep = false) {
         game.scored = game.spy.id;
       }
     }
+  }
+  if (game.bingo) {
+    game.phase = game.bingo.phase;
+    game.winner = game.bingo.winnerId
+      ? game.bingo.players.find(player => player.id === game.bingo!.winnerId)?.name
+      : game.bingo.endedWithoutWinner ? 'Chưa có ai' : undefined;
   }
   // Night deaths stay private until the morning announcement.
   if (game.phase !== 'night') {
@@ -213,9 +260,15 @@ export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: 
     game.processed = [...game.processed, key].slice(-500);
     return game;
   }
-  requireThat(['seen', 'action', 'clue', 'guess'].includes(cmd.type) || actor.host, 'Chỉ quản trò được thao tác.');
+  requireThat(['seen', 'action', 'clue', 'guess', 'bingo-avatar', 'bingo-publish', 'bingo-guess', 'bingo-reward'].includes(cmd.type) || actor.host, 'Chỉ quản trò được thao tác.');
   requireThat(!game.paused || ['resume', 'reset'].includes(cmd.type), 'Ván đang tạm dừng.');
   switch (cmd.type) {
+    case 'bingo-avatar': {
+      requireThat(game.gameId === 'bingo' && game.phase === 'lobby' && !actor.host, 'Chỉ người chơi Bingo chọn ảnh trong phòng chờ.');
+      requireThat(bingoAvatars.some(avatar => avatar.id === cmd.memeId), 'Avatar Bingo không hợp lệ.');
+      actor.avatarId = cmd.memeId;
+      break;
+    }
     case 'start': {
       requireThat(game.phase === 'lobby', 'Ván đã bắt đầu.');
       const players = game.players.filter(p => !p.host);
@@ -228,21 +281,40 @@ export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: 
         game.wolf.players.forEach((p, i) => { p.id = players[i].id; p.role = roles[i]; p.lives = p.role === 'elder' ? 2 : 1; });
         game.wolf.stage = 'night'; game.wolf.slot = 0; game.wolf.log = ['Quản trò đã chia vai.'];
         game.phase = 'deal';
+      } else if (game.gameId === 'bingo') {
+        const setup = cmd.bingoSetup;
+        requireThat(setup && typeof setup === 'object', 'Thiết lập Bingo không hợp lệ.');
+        const setupError = canStartBingoOnline(setup, players);
+        requireThat(!setupError, setupError || 'Thiếu từ khóa hoặc gợi ý Bingo.');
+        const selectedPlayers = setup.players.flatMap(selected => {
+          const player = players.find(item => item.id === selected.id);
+          return player ? [player] : [];
+        });
+        requireThat(selectedPlayers.length === setup.count, 'Danh sách người chơi Bingo không hợp lệ.');
+        game.bingo = createBingoGame({
+          ...setup,
+          players: selectedPlayers.map(player => ({ id: player.id, name: player.name, avatarId: player.avatarId })),
+        });
+        game.phase = 'deal';
       } else {
         const setup = cmd.spySetup ?? { ...defaultSpySetup(), count: players.length, counts: suggestSpyCounts(players.length) };
         requireThat(setup && typeof setup === 'object' && setup.counts && ['random', 'custom'].includes(setup.wordMode), 'Thiết lập không hợp lệ.');
         requireThat(typeof setup.civilianWord === 'string' && typeof setup.spyWord === 'string' && setup.civilianWord.length <= 80 && setup.spyWord.length <= 80, 'Từ khóa quá dài.');
         requireThat(!setup.wordPool || (Array.isArray(setup.wordPool) && setup.wordPool.length <= 500 && setup.wordPool.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(w => isShortSpyWord(w)) && pair[0].trim().toLocaleLowerCase('vi') !== pair[1].trim().toLocaleLowerCase('vi'))), 'Kho từ không hợp lệ.');
-        game.spy = spy.drawSpyFirst(spy.drawSpyWords(spy.drawSpyRoles(spy.createSpyGame(setup,
-          players.map(p => ({ ...p, score: p.score ?? 0, active: true }))))));
+        game.spy = spy.startSpyOnlineGame(setup,players.map(p => ({ ...p, score: p.score ?? 0, active: true })));
       }
       synchronize(game); move(game); break;
     }
     case 'seen': {
       const id = actor.host ? cmd.actorId : actor.id;
       requireThat(game.phase === 'deal' && game.players.some(p => p.id === id && !p.host), 'Chưa đến bước nhận thẻ.');
+      requireThat(!game.bingo || game.bingo.players.some(player => player.id === id), 'Bạn không được chọn tham gia ván Bingo này.');
       if (!game.seen.includes(id!)) game.seen.push(id!);
       if (game.spy) game.spy = spy.viewSpyCard(game.spy, id!);
+      if (game.bingo) {
+        const player = game.bingo.players.find(item => item.id === id);
+        if (player) player.cardOpen = true;
+      }
       break;
     }
     case 'action': {
@@ -275,11 +347,100 @@ export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: 
       requireThat(typeof cmd.text === 'string' && cmd.text.length <= 80, 'Câu trả lời tối đa 80 ký tự.');
       game.spy = spy.guessSpyWhite(game.spy, cmd.text); move(game); break;
     }
+    case 'bingo-publish': {
+      requireThat(game.bingo && game.bingo.phase === 'publications', 'Chưa đến lượt công bố gợi ý.');
+      const currentSpeaker = currentBingoSpeakerId(game.bingo);
+      const targetId = actor.host ? (cmd.bingoPlayerId ?? currentSpeaker) : actor.id;
+      requireThat(currentSpeaker === targetId, 'Chưa đến lượt công bố của bạn.');
+      const player = game.bingo.players.find(item => item.id === targetId);
+      requireThat(player, 'Chọn người chơi để công bố.');
+      requireThat(!game.bingo.publications.some(item => item.playerId === player.id), 'Người chơi này đã công bố gợi ý trong ván.');
+      requireThat(cmd.bingoFakeIndex === undefined || cmd.bingoFakeIndex === 0 || cmd.bingoFakeIndex === 1, 'Lựa chọn gợi ý giả không hợp lệ.');
+      if (cmd.bingoFakeIndex !== undefined) requireThat(typeof cmd.text === 'string' && cmd.text.trim() && cmd.text.length <= 240, 'Nhập gợi ý giả tối đa 240 ký tự.');
+      const publication = publishBingo(player, cmd.bingoFakeIndex, cmd.text);
+      game.bingo.publications.push(publication);
+      game.bingo.log.push(`${player.name} đã công bố 2 gợi ý.`);
+      if (game.bingo.publications.length >= game.bingo.players.length) {
+        game.bingo.phase = 'discussion';
+        game.bingo.log.push('Tất cả người chơi đã công bố. Bắt đầu thảo luận tự do và mở quyền BINGO!');
+        move(game);
+      } else {
+        const order = game.bingo.speakerOrder?.length ? game.bingo.speakerOrder : game.bingo.players.map(item => item.id);
+        const idx = order.indexOf(player.id);
+        if (idx >= 0) game.bingo.speakerIndex = (idx + 1) % order.length;
+      }
+      break;
+    }
+    case 'bingo-guess': {
+      requireThat(game.bingo && game.bingo.phase === 'discussion', 'Quyền BINGO chỉ mở sau khi tất cả công bố gợi ý xong.');
+      requireThat(!game.bingo.pendingGuess, 'Đang chờ quản trò xác nhận câu BINGO trước đó.');
+      const targetId = actor.host ? cmd.bingoPlayerId : actor.id;
+      requireThat(targetId, 'Chọn người BINGO.');
+      requireThat(typeof cmd.text === 'string' && cmd.text.trim() && cmd.text.trim().length <= 80, 'Nhập đáp án tối đa 80 ký tự.');
+      const target = game.bingo.players.find(player => player.id === targetId);
+      requireThat(target, 'Người chơi không hợp lệ.');
+      requireThat(target.attempts > 0, 'Người này đã hết 3 lượt BINGO.');
+      requireThat(!target.bingoLocked, 'Bạn vừa BINGO sai, hãy đợi ít nhất 1 người khác BINGO rồi mới được đoán tiếp.');
+      game.bingo.pendingGuess = {
+        playerId: target.id,
+        playerName: target.name,
+        answer: cmd.text.trim(),
+      };
+      break;
+    }
+    case 'bingo-confirm': {
+      requireThat(actor.host && game.bingo?.phase === 'discussion', 'Chỉ quản trò xác nhận câu BINGO.');
+      requireThat(game.bingo.pendingGuess, 'Không có câu BINGO nào đang chờ xác nhận.');
+      requireThat(['correct', 'close', 'wrong'].includes(cmd.bingoVerdict ?? ''), 'Chọn kết quả đúng, gần đúng hoặc sai.');
+      const pending = game.bingo.pendingGuess;
+      delete game.bingo.pendingGuess;
+      game.bingo = submitBingoGuess(game.bingo, pending.playerId, pending.answer, now, cmd.bingoVerdict);
+      if (game.bingo.phase === 'ended') move(game);
+      break;
+    }
+    case 'bingo-evaluate': {
+      throw Error('Đánh giá Gemini chỉ được xử lý trên máy chủ.');
+    }
+    case 'bingo-extra': {
+      requireThat(actor.host && game.bingo, 'Chỉ quản trò mở gợi ý bổ sung.');
+      requireThat(game.bingo.phase === 'discussion', 'Chỉ mở gợi ý bổ sung trong lượt chơi.');
+      requireThat(game.bingo.extraIndex < game.bingo.extras.length, 'Đã mở hết gợi ý bổ sung.');
+      game.bingo.extraIndex++;
+      game.bingo.log.push(`Mở gợi ý bổ sung ${game.bingo.extraIndex}/${game.bingo.extras.length}: ${game.bingo.extras[game.bingo.extraIndex - 1]}`);
+      break;
+    }
+    case 'bingo-end': {
+      requireThat(actor.host && game.bingo, 'Chỉ quản trò kết thúc ván.');
+      requireThat(game.bingo.phase !== 'ended', 'Ván đã kết thúc.');
+      delete game.bingo.pendingGuess;
+      game.bingo.phase = 'ended';
+      game.bingo.endedWithoutWinner = true;
+      game.bingo.log.push(`Hết thời gian thảo luận. Chưa có người đoán đúng — Đáp án là: ${game.bingo.keyword}.`);
+      move(game);
+      break;
+    }
+    case 'bingo-reward': {
+      requireThat(game.bingo && game.bingo.phase === 'ended' && !!game.bingo.winnerId, 'Chỉ chọn hình phạt vui khi đã có người thắng.');
+      requireThat(actor.host || actor.id === game.bingo.winnerId, 'Chỉ người chiến thắng hoặc quản trò được chọn hình phạt vui.');
+      requireThat(typeof cmd.text === 'string' && cmd.text.trim() && cmd.text.trim().length <= 240, 'Nhập nội dung tối đa 240 ký tự.');
+      game.bingo.reward = cmd.text.trim();
+      game.bingo.log.push(`Hình phạt vui: ${game.bingo.reward}`);
+      break;
+    }
     case 'next': {
       if (game.phase === 'deal') {
-        requireThat(game.players.filter(p => !p.host).every(p => game.seen.includes(p.id)), 'Vẫn còn người chưa xem thẻ.');
+        const dealPlayers = game.bingo
+          ? game.bingo.players
+          : game.players.filter(player => !player.host);
+        requireThat(dealPlayers.every(player => game.seen.includes(player.id)), 'Vẫn còn người chưa xem thẻ.');
         if (game.spy) game.spy = spy.startSpyClues(game.spy);
+        else if (game.bingo) {
+          game.bingo.phase = 'publications';
+          game.phase = 'publications';
+        }
         else game.phase = 'night';
+      } else if (game.bingo && game.phase === 'publications') {
+        throw new Error('Cần tất cả người chơi công bố trước khi thảo luận.');
       } else if (game.wolf) {
         if (game.phase === 'night') {
           if (wolf.slotRole(game.wolf) === 'wolf') {
@@ -321,7 +482,11 @@ export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: 
       } else if (game.spy) {
         switch (game.spy.phase) {
           case 'clues': game.spy = spy.finishSpySpeaker(game.spy); break;
-          case 'discussion': game.spy = spy.beginSpyVote(game.spy); break;
+          case 'discussion':
+            game.spy = cmd.spyAction === 'clues'
+              ? spy.beginSpyClueRound(game.spy)
+              : spy.beginSpyVote(game.spy,cmd.spyVoteCount);
+            break;
           case 'vote': {
             // Moderator resolves ties after the group's defense, using the actual house rules.
             requireThat(Array.isArray(cmd.targets), 'Quản trò chọn người bị loại hoặc chọn không loại ai.');
@@ -349,6 +514,12 @@ export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: 
       game.remainingMs = cmd.seconds! * 1000;
       game.deadline = cmd.seconds ? now + game.remainingMs : null; break;
     }
+    case 'clue-limit': {
+      requireThat(game.spy?.flexibleOnline && ['deal','discussion'].includes(game.phase), 'Chỉ có thể đổi số lượt gợi ý trước hoặc giữa các vòng.');
+      requireThat([1,2,3].includes(cmd.spyClueRoundLimit ?? 0) && cmd.spyClueRoundLimit! >= game.spy.clueRound,
+        'Số lượt gợi ý phải từ vòng hiện tại đến tối đa 3.');
+      game.spy.setup.clueRoundLimit = cmd.spyClueRoundLimit; break;
+    }
     case 'remove': {
       requireThat(game.phase === 'lobby', 'Chỉ xóa người trong phòng chờ.');
       const id = cmd.targets?.[0];
@@ -357,7 +528,7 @@ export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: 
     }
     case 'reset': {
       if (game.memes) game.memes = { enabled: game.memes.enabled, events: [], nextSendAt: {} };
-      delete game.wolf; delete game.spy; delete game.winner;
+      delete game.wolf; delete game.spy; delete game.bingo; delete game.winner;
       delete game.knownWolfIds;
       delete game.voteOutcome; delete game.lynchedIds;
       game.players.forEach(p => p.alive = true);
@@ -377,10 +548,11 @@ export function onlineView(game: OnlineGame, id: string, online: Set<string>): O
   const state = game.wolf;
   const player = state?.players.find(p => p.id === id);
   const spyPlayer = game.spy?.players.find(p => p.id === id);
+  const bingoPlayer = game.bingo?.players.find(p => p.id === id);
   const task = onlineTask(game, id);
   const role = state && wolf.slotRole(state);
   const phaseLabels: Record<string, string> = { lobby: 'Phòng chờ', deal: 'Nhận thẻ riêng', night: 'Đêm · Cả làng ngủ', day: 'Trời sáng · Thảo luận',
-    clues: 'Vòng gợi ý', discussion: 'Thảo luận', vote: 'Biểu quyết', reveal: 'Công bố người bị loại', 'white-guess': 'Kẻ Trắng đoán từ', ended: 'Kết thúc ván' };
+    clues: 'Vòng gợi ý', discussion: 'Thảo luận Bingo', publications: 'Công bố gợi ý', vote: 'Biểu quyết', reveal: 'Công bố người bị loại', 'white-guess': 'Kẻ Trắng đoán từ', ended: 'Kết thúc ván' };
   let secret: OnlineView['secret'];
   // Day ballots are public. Night wolf ballots stay within the wolf team and host.
   const showVotes=game.phase==='vote'||(game.phase==='night'&&state&&wolf.slotRole(state)==='wolf'&&(me.host||(player&&wolf.faction(state,player)==='wolf')));
@@ -402,6 +574,47 @@ export function onlineView(game: OnlineGame, id: string, online: Set<string>): O
     title: spyPlayer.role === 'white' ? 'Kẻ Trắng' : game.spy.words[spyPlayer.role], image: '/spy.jpg',
     detail: spyPlayer.role === 'white' ? 'Bạn không có từ khóa. Lắng nghe để suy luận.' : 'Ghi nhớ từ khóa và đưa gợi ý khi đến lượt.',
   };
+  if (bingoPlayer && game.bingo) secret = {
+    title: 'Thẻ gợi ý bí mật',
+    image: bingoCoverImage(game.bingo, bingoPlayer),
+    detail: `${bingoPlayer.hints[0]} · ${bingoPlayer.hints[1]}`,
+    hints: bingoPlayer.hints,
+  };
+  const bingoEnded = game.bingo?.phase === 'ended';
+  const reviewCards = me.host && bingoEnded;
+  const answerTerms = game.bingo ? [game.bingo.keyword, ...game.bingo.synonyms].map(normalizeBingoAnswer).filter(Boolean) : [];
+  const publicText = (value: string) => !me.host && answerTerms.some(term =>
+    ` ${normalizeBingoAnswer(value)} `.includes(` ${term} `)) ? '•••' : value;
+  const publicBingo: PublicBingoView | undefined = game.bingo ? {
+    phase: game.bingo.phase,
+    id: game.bingo.id,
+    difficulty: game.bingo.difficulty && publicText(game.bingo.difficulty),
+    extraTotal: game.bingo.extras.length,
+    extraIndex: game.bingo.extraIndex,
+    revealedExtras: game.bingo.extras.slice(0, game.bingo.extraIndex).map(publicText),
+    speakerId: currentBingoSpeakerId(game.bingo),
+    publications: game.bingo.publications.map(item => ({
+      playerId: item.playerId,
+      playerName: item.playerName,
+      first: publicText(item.first),
+      second: publicText(item.second),
+      ...(reviewCards ? { fakeIndex: item.fakeIndex } : {}),
+    })),
+    guesses: (game.bingo.guesses ?? []).map(guess => ({ ...guess, answer: publicText(guess.answer) })),
+    players: game.bingo.players.map(player => ({
+      id: player.id,
+      name: player.name,
+      attempts: player.attempts,
+      bingoLocked: player.bingoLocked,
+      avatarId: player.avatarId,
+      published: game.bingo!.publications.some(item => item.playerId === player.id),
+      ...(reviewCards ? { hints: player.hints } : {}),
+    })),
+    ...(reviewCards ? { keyword: game.bingo.keyword, synonyms: game.bingo.synonyms } : {}),
+    winnerId: game.bingo.winnerId,
+    endedWithoutWinner: game.bingo.endedWithoutWinner,
+    reward: game.bingo.reward && publicText(game.bingo.reward),
+  } : undefined;
   const players = game.players.map(p => {
     const w = state?.players.find(q => q.id === p.id), s = game.spy?.players.find(q => q.id === p.id);
     const reveal = me.host || game.phase === 'ended' || game.spy?.eliminations.some(e => e.id === p.id && e.revealed);
@@ -424,12 +637,22 @@ export function onlineView(game: OnlineGame, id: string, online: Set<string>): O
     morning: state && (['day','vote'].includes(game.phase) || (game.phase==='ended' && state.log.at(-1)?.startsWith(`Sáng ngày ${state.day}:`))) && state.log.some(line=>line.startsWith(`Sáng ngày ${state.day}:`)) ? {day:state.day,deaths:state.deathsLastNight.length,text:state.log.filter(line=>line.startsWith(`Sáng ngày ${state.day}:`)).at(-1)!} : undefined,
     nightTransition: me.host && game.phase === 'night' && state && role ? { current:role, next:wolf.roleOrder[nextNightSlot(state)], currentDead:deadSlot(state), nextDead:nextNightSlot(state)<wolf.roleOrder.length && deadSlot({ ...state, slot:nextNightSlot(state) }) } : undefined,
     memes: game.gameId === 'werewolf' ? { enabled: game.memes?.enabled ?? true, events: game.memes?.enabled === false ? [] : (game.memes?.events ?? []).filter(event => event.expiresAt > Date.now()), nextSendAt: game.memes?.nextSendAt[id] ?? 0 } : undefined,
-    phaseLabel: game.phase === 'night' && me.host && role ? `Đêm · ${wolf.roleLabel[role]}` : phaseLabels[game.phase] ?? game.phase,
+    phaseLabel: game.phase === 'night' && me.host && role ? `Đêm · ${wolf.roleLabel[role]}` : game.gameId === 'bingo' && game.phase === 'discussion' ? 'Thảo luận & BINGO' : phaseLabels[game.phase] ?? game.phase,
     round: state?.day ?? game.spy?.clueRound ?? 0, winner: game.winner,
-    recap: game.phase === 'ended' ? state ? summarizeModeratorGame(state) : spy.spyRecap(game.spy!) : undefined,
+    recap: game.phase === 'ended' ? state ? summarizeModeratorGame(state) : game.spy ? spy.spyRecap(game.spy) : game.bingo ? (game.bingo.winnerId ? `${game.winner} BINGO chính xác!` : 'Chưa có người đoán đúng') : undefined : undefined,
     choices: me.host ? game.choices : undefined, actors: me.host ? nightActors(game) : undefined,
-    hostWolf: me.host ? state : undefined, hostSpy: me.host ? game.spy : undefined,
+    hostWolf: me.host ? state : undefined, hostSpy: me.host ? game.spy : undefined, hostBingo: me.host ? game.bingo : undefined, bingo: publicBingo,
+    bingoGuessPending: game.bingo?.pendingGuess?.playerId === id,
+    bingoAwaitingConfirmation: !!game.bingo?.pendingGuess,
     speaker: game.spy?.phase === 'white-guess' ? game.spy.whiteQueue[0] : game.spy?.order[game.spy.spoken.length],
     clueNotes: game.spy?.clueNotes, quota: game.spy ? spy.spyVoteQuota(game.spy) : 1,
-    announcements, log: me.host ? state?.log ?? game.spy?.log ?? [] : publicLog };
+    spyFlexible: game.spy?.flexibleOnline ?? false,
+    spyVoteCapacity: me.host && game.spy ? spy.spyVoteCapacity(game.spy) : 0,
+    spyMaxEliminations: me.host && game.spy ? spy.spyMaxEliminations(game.spy) : 0,
+    spyEliminationsUsed: me.host ? game.spy?.eliminatedCount ?? 0 : 0,
+    clueRoundsCompleted: game.spy?.completedClueRounds ?? 0,
+    clueRoundLimit: game.spy?.setup.clueRoundLimit ?? 3,
+    canStartClueRound: !!game.spy?.flexibleOnline &&
+      game.spy.clueRound < (game.spy.setup.clueRoundLimit ?? 3),
+    announcements, log: me.host ? state?.log ?? game.spy?.log ?? game.bingo?.log ?? [] : publicLog };
 }

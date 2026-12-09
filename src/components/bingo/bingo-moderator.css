@@ -1,0 +1,38 @@
+.bingo-moderator{max-width:1000px;margin:0 auto 40px;--bingo-accent:#c4a7ff}
+.bingo-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+.bingo-heading h2{margin:0}.bingo-heading>span{font-size:.8rem;color:var(--muted)}
+.bingo-section{padding:20px 0;border-bottom:1px solid #ffffff22}
+.bingo-section h3{margin:0 0 14px}
+.bingo-setup-grid{display:grid;grid-template-columns:.8fr 1.35fr .8fr;gap:18px}
+.bingo-setup-grid>div{min-width:0}
+.bingo-setup-grid label{margin-bottom:8px}
+.bingo-rule{padding:12px;border-left:3px solid var(--bingo-accent);background:#ffffff08}
+.bingo-answer{display:grid;grid-template-columns:auto 1fr;gap:8px 14px}
+.bingo-answer h3,.bingo-answer p{grid-column:1/-1}
+.bingo-keyword{display:flex;align-items:center;gap:10px;font-size:1.25rem;color:var(--bingo-accent)}
+.bingo-player-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bingo-player-grid button{min-height:68px;text-align:left;padding:12px;border:2px solid var(--border);background:var(--panel);color:#fff;overflow-wrap:anywhere}
+.bingo-player-grid button.active{border-color:var(--bingo-accent);box-shadow:inset 4px 0 var(--bingo-accent)}
+.bingo-player-grid small{display:block;color:var(--muted);margin-top:5px}
+.bingo-card{margin:14px 0;min-height:220px;padding:18px;border:3px solid var(--bingo-accent);background:#1b2530;box-shadow:6px 6px 0 #080614}
+.bingo-card-head{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #ffffff2c;padding-bottom:10px;font-weight:900;letter-spacing:.08em}
+.bingo-card-head button{border:0;background:transparent;color:#fff}
+.bingo-hints{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.bingo-hints p{position:relative;min-height:120px;margin:0;padding:46px 14px 14px;border:2px solid var(--border);background:#111b25;color:#fff;font-size:1.15rem;font-weight:800;overflow-wrap:anywhere}
+.bingo-hints p span{position:absolute;top:10px;left:10px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--bingo-accent);color:#171126}
+.bingo-publish-grid,.bingo-guess-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.bingo-publish-grid label:last-child:nth-child(3){grid-column:1/-1}
+.bingo-publications{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.bingo-publications article{padding:12px;border:2px solid var(--border);background:var(--panel);overflow-wrap:anywhere}
+.bingo-publications article p{margin:8px 0 0;color:#fff}.bingo-publications small{display:block;margin-top:8px;color:#ffbca8}
+.bingo-extra-head{display:flex;justify-content:space-between;align-items:center}.bingo-extra-head h3{margin:0}
+.bingo-extras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.bingo-extras p{margin:0;padding:12px;border:2px solid var(--border);background:var(--panel);color:#fff}
+.bingo-extras p span{display:inline-grid;place-items:center;width:24px;height:24px;margin-right:8px;border-radius:50%;background:var(--bingo-accent);color:#171126;font-weight:900}
+.bingo-actions{display:flex;gap:10px;margin-top:12px}
+.bingo-attempts{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.bingo-attempts span{padding:6px 8px;border:1px solid var(--border);font-size:.78rem}.bingo-attempts span.locked{border-color:#ff9d8f;color:#ffbaa9}
+.bingo-ended{text-align:center}.bingo-ended>strong{display:block;font-size:clamp(2rem,8vw,4rem);color:var(--bingo-accent)}
+.bingo-log{margin:0;padding:0;list-style:none}.bingo-log li{padding:9px 0;border-bottom:1px solid #ffffff18}
+body[data-game=bingo]{--lime:#c4a7ff;--comic-bg:#171128;--panel:#241b3d;--border:#6f5a9e;--muted:#eadfff;--comic-input:#2d2446}
+@media(max-width:720px){.bingo-setup-grid{grid-template-columns:1fr}.bingo-player-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bingo-hints,.bingo-publish-grid,.bingo-guess-grid,.bingo-extras{grid-template-columns:1fr}.bingo-card{padding:14px}.bingo-hints p{min-height:95px}.bingo-heading{align-items:flex-start}.bingo-heading>span{white-space:nowrap}}

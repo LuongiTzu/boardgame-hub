@@ -15,6 +15,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:multiplayer": "playwright test --config playwright.multiplayer.config.ts --project=manual",
+    "test:bingo:slow": "playwright test --config playwright.multiplayer.config.ts --project=auto --headed --trace on bingo.spec.ts",
+    "test:bingo:manual": "playwright test --config playwright.multiplayer.config.ts --project=manual --headed bingo.spec.ts",
     "test:multiplayer:auto": "playwright test --config playwright.multiplayer.config.ts --project=auto",
     "build": "npm run typecheck && vite build",
     "check": "npm run test && npm run build",

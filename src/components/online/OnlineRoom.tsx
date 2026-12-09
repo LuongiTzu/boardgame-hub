@@ -14,17 +14,20 @@ import { bell } from '../spy/SpyTimer';
 import { TargetEffect } from '../werewolf/TargetEffect';
 import { roleThemeStyle } from '../werewolf/RoleVisual';
 import { faction, slotRole, roleLabel } from '../../../shared/games/werewolf-moderator';
+import { BingoAvatar, BingoAvatarPicker } from '../bingo/BingoAvatar';
+import { BingoOnlineBoard } from '../bingo/BingoOnlineBoard';
 import './online.css';
 
 type Send = (command: Omit<OnlineCommand, 'id' | 'phaseId'>) => Promise<void>;
-function HostClueNote({ player, value, blocked, send }: { player: OnlineView['players'][number]; value: string; blocked: boolean; send: Send }) {
+function HostClueNote({ player, position, value, blocked, send }: { player: OnlineView['players'][number]; position: number; value: string; blocked: boolean; send: Send }) {
   const [draft, setDraft] = useState<string>();
   useEffect(() => { if (draft === value) setDraft(undefined); }, [value, draft]);
   const dirty = draft !== undefined && draft !== value;
   return <div className="online-clue-row">
-    <label>Gợi ý của {player.name}<input maxLength={240} value={draft ?? value} placeholder="Ghi gợi ý người này đã nói…" onChange={event => setDraft(event.target.value)}/></label>
+    <span className="online-clue-position">{position}</span><strong>{player.name}</strong>
+    <label><span>Gợi ý đã nói</span><input aria-label={`Gợi ý của ${player.name}`} maxLength={240} value={draft ?? value} placeholder="Nhập hoặc cập nhật gợi ý…" onChange={event => setDraft(event.target.value)}/></label>
     <Button size="sm" disabled={blocked || !dirty} onClick={() => void send({ type: 'clue', actorId: player.id, text: draft ?? value })} aria-label={`Lưu gợi ý của ${player.name}`}>Lưu</Button>
-    <small>{dirty ? 'Chưa lưu' : value ? 'Đã lưu' : 'Chưa có gợi ý'} · {player.online ? 'Online' : 'Mất kết nối'}</small>
+    <small>{dirty ? 'Chưa lưu' : value ? 'Đã lưu' : 'Chưa ghi'} · {player.online ? 'Online' : 'Mất kết nối'}</small>
   </div>;
 }
 
@@ -114,8 +117,8 @@ function WerewolfHistory({ room }: { room: OnlineView }) {
 
 function RoomClock({ room, send, blocked }: { room: OnlineView; send: Send; blocked: boolean }) {
   const [now, setNow] = useState(Date.now());
-  const [duration, setDuration] = useState(room.hostSpy?.clock.duration ?? 120);
-  useEffect(() => { setDuration(room.hostSpy?.clock.duration ?? (room.phase === 'day' ? 180 : 120)); }, [room.phaseId]);
+  const [duration, setDuration] = useState(room.hostSpy?.clock.duration ?? (room.gameId === 'bingo' ? 90 : 120));
+  useEffect(() => { setDuration(room.hostSpy?.clock.duration ?? (room.phase === 'day' ? 180 : room.gameId === 'bingo' ? 90 : 120)); }, [room.phaseId]);
   const offset = useRef(0), previous = useRef<number | undefined>(undefined);
   const audio = useRef<AudioContext | undefined>(undefined);
   const [sound, setSound] = useState(false);
@@ -155,9 +158,13 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
   const [privateResult, setPrivateResult] = useState('');
   const [privateResultCount,setPrivateResultCount]=useState(0);
   const [wolfOverride, setWolfOverride] = useState<string[]>([]);
+  const [spyVoteCount, setSpyVoteCount] = useState(1);
   const resultDialog = useRef<HTMLDialogElement>(null);
   const previousMessages = useRef<number | undefined>(undefined);
   const step = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    setSpyVoteCount(current => Math.min(Math.max(1, current), Math.max(1, room?.spyVoteCapacity ?? 1)));
+  }, [room?.phaseId, room?.spyVoteCapacity]);
   useEffect(() => {
     document.body.dataset.game = session.gameId ?? 'werewolf';
     return () => { delete document.body.dataset.game; };
@@ -196,6 +203,9 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
   const link = `${location.origin}/?game=${session.gameId}&mode=multiplayer&room=${session.code}`;
   const blocked = busy || status !== 'online' || !!room?.paused;
   const names = room?.players ?? [];
+  const dealPlayers = room?.gameId === 'bingo' && room.bingo
+    ? names.filter(player => room.bingo?.players.some(bingoPlayer => bingoPlayer.id === player.id))
+    : names.filter(player => !player.host);
   const phase = room?.phase;
   const wolfTurn = phase === 'night' && room?.hostWolf && slotRole(room.hostWolf) === 'wolf';
   const wolfTargets = wolfTurn ? [...new Set((room.actors ?? []).flatMap(id => onlineTask({ phase: room.phase, wolf: room.hostWolf, players: names }, id)?.targets ?? []))] : [];
@@ -214,7 +224,8 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
   const tally: Record<string, number> = {};
   Object.values(room?.choices ?? {}).forEach(choice => choice.targets.forEach(id => tally[id] = (tally[id] ?? 0) + 1));
   const roster = room && (<section className="panel online-room-roster"><h3>Trong phòng</h3>{phase === 'lobby' && <p>{names.filter(p => !p.host).length}/20 người chơi · 1 quản trò</p>}<ul className="online-roster">{names.map(p => <li key={p.id}>
-        <div className="online-roster-person"><strong>{p.name}{p.id === room.me.id ? ' (bạn)' : ''}</strong><span>{p.host ? 'Quản trò' : phase === 'lobby' ? 'Đã vào phòng' : p.alive ? 'Đang chơi' : 'Đã loại'} · {p.online ? 'Online' : 'Mất kết nối'}{room.gameId === 'spy' && p.score !== undefined && ` · ${p.score} điểm`}</span></div>
+        {room.gameId === 'bingo' && !p.host && <BingoAvatar id={p.avatarId ?? room.bingo?.players.find(item => item.id === p.id)?.avatarId} name={p.name}/>}
+        <div className="online-roster-person"><strong>{p.name}{p.id === room.me.id ? ' (bạn)' : ''}</strong><span>{p.host ? 'Quản trò' : room.gameId === 'bingo' && room.bingo && !room.bingo.players.some(player => player.id === p.id) ? 'Đang xem' : phase === 'lobby' ? 'Đã vào phòng' : p.alive ? 'Đang chơi' : 'Đã loại'} · {p.online ? 'Online' : 'Mất kết nối'}{room.gameId === 'spy' && p.score !== undefined && ` · ${p.score} điểm`}</span></div>
         {phase === 'ended' && p.role && <span>{p.role}{p.word && ` · ${p.word}`}</span>}
         {room.me.host && phase === 'lobby' && !p.host && <Button variant="ghost" size="sm" aria-label={`Xóa ${p.name}`} title={`Xóa ${p.name} khỏi phòng`} disabled={blocked} onClick={() => void send({ type: 'remove', targets: [p.id] })}>×</Button>}
       </li>)}</ul></section>);
@@ -222,7 +233,7 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
     <dialog ref={resultDialog} className="online-private-result" onCancel={e => { e.preventDefault(); setPrivateResult(''); }}>
       <h2>Kết quả kỹ năng</h2><p>{privateResult}</p><Button onClick={() => setPrivateResult('')}>Đã xem · Đóng</Button>
     </dialog>
-    <header className="online-room-header"><h1>{session.gameId === 'spy' ? 'Kẻ gián điệp' : 'Ma Sói'}</h1>
+    <header className="online-room-header"><h1>{session.gameId === 'spy' ? 'Kẻ gián điệp' : session.gameId === 'bingo' ? 'Bingo – Thật hay Xạo' : 'Ma Sói'}</h1>
       <p>Phòng <strong>{session.code}</strong> · <span role="status">{{ online: 'Đã kết nối', connecting: 'Đang kết nối', offline: 'Mất kết nối', invalid: 'Phiên hết hiệu lực', elsewhere: 'Đang mở ở tab khác' }[status]}</span></p>
       <div className="spy-actions"><Button variant="secondary" onClick={() => void copy(link)}>Sao chép lời mời</Button><Button variant="secondary" onClick={() => setShowQR(!showQR)}>Mã QR</Button><Button variant="ghost" onClick={leave}>Về trang chủ</Button></div>
       {showQR && <div className="online-invite"><QRCodeSVG value={link} size={180}/><p>{link}</p></div>}
@@ -242,21 +253,43 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
       {room.gameId !== 'werewolf' && !room.me.alive && <p className="notice">Bạn đã bị loại. Tiếp tục theo dõi ván và giữ bí mật của mình.</p>}
       {room.paused && <p role="status" className="notice">{room.pauseReason === 'host-offline' ? 'Ván đang tạm dừng vì quản trò mất kết nối.' : 'Quản trò đã tạm dừng ván.'}</p>}
       {room.me.host && !['lobby','ended'].includes(room.phase) && <Button variant="secondary" disabled={busy || status !== 'online'} onClick={() => void send({ type: room.paused ? 'resume' : 'pause' })}>{room.paused ? 'Tiếp tục ván' : 'Tạm dừng ván'}</Button>}
-      {phase === 'lobby' && <div className="online-lobby-layout"><aside>{roster}</aside><div>{room.me.host ? <OnlineSetup room={room} blocked={blocked} send={send}/> : <p>Chờ quản trò chuẩn bị và chia vai.</p>}</div></div>}
+      {phase === 'lobby' && <div className="online-lobby-layout"><aside>{roster}</aside><div>{room.me.host ? <OnlineSetup room={room} blocked={blocked} send={send}/> : room.gameId === 'bingo'
+        ? <BingoAvatarPicker value={room.me.avatarId} disabled={blocked} onChange={memeId => void send({ type: 'bingo-avatar', memeId })}/>
+        : <p>Chờ quản trò chuẩn bị và chia vai.</p>}</div></div>}
       {room.secret && phase !== 'deal' && <Button variant="secondary" onClick={() => setShowCard(!showCard)}>{showCard ? 'Cất thẻ' : 'Thẻ của tôi'}</Button>}
       {room.secret && (phase === 'deal' || showCard) && <PrivateCard key={`${room.phaseId}:${room.secret.title}`} secret={room.secret} gameId={room.gameId}
         onSeen={phase === 'deal' && !names.find(p => p.id === room.me.id)?.seen ? () => { void send({ type: 'seen' }); } : undefined}/>}
-      {phase === 'deal' && <section className="panel"><h3>Nhận thẻ</h3><p>{names.filter(p => !p.host && p.seen).length}/{names.length - 1} người đã xem.</p>
-        {room.me.host && <>{names.filter(p => !p.host && !p.seen).map(p => <div key={p.id}><span>{p.name} · {p.online ? 'Đang kết nối' : 'Mất kết nối'}</span> <Button size="sm" disabled={blocked} variant="secondary" onClick={() => { if (confirm(`Bạn đã thông báo riêng thẻ cho ${p.name}?`)) void send({ type: 'seen', actorId: p.id }); }}>Xác nhận đã báo riêng</Button></div>)}
-          <Button disabled={blocked || names.some(p => !p.host && !p.seen)} onClick={() => void send({ type: 'next' })}>Bắt đầu lượt chơi</Button></>}
+      {phase === 'deal' && <section className="panel"><h3>Nhận thẻ</h3><p>{dealPlayers.filter(p => p.seen).length}/{dealPlayers.length} người đã xem.</p>
+        {room.me.host && <>{dealPlayers.filter(p => !p.seen).map(p => <div key={p.id}><span>{p.name} · {p.online ? 'Đang kết nối' : 'Mất kết nối'}</span> <Button size="sm" disabled={blocked} variant="secondary" onClick={() => { if (confirm(`Bạn đã thông báo riêng thẻ cho ${p.name}?`)) void send({ type: 'seen', actorId: p.id }); }}>Xác nhận đã báo riêng</Button></div>)}
+          {!dealPlayers.some(p => !p.seen) && room.spyFlexible && <label>Số lượt gợi ý tối đa<select aria-label="Số lượt gợi ý tối đa" disabled={blocked} value={room.clueRoundLimit} onChange={event => void send({ type: 'clue-limit', spyClueRoundLimit: Number(event.target.value) as 1|2|3 })}>
+            {[1,2,3].map(round => <option key={round} value={round}>{round} lượt</option>)}</select></label>}
+          <Button disabled={blocked || dealPlayers.some(p => !p.seen)} onClick={() => void send({ type: 'next' })}>Bắt đầu lượt chơi</Button></>}
       </section>}
+      {room.gameId === 'bingo' && room.bingo && phase !== 'lobby' && <BingoOnlineBoard key={room.bingo.id} room={room} blocked={blocked} send={send}/>}
       {(phase === 'day' || (phase === 'ended' && room.morning)) && <section className="panel" aria-label="Thông báo buổi sáng"><div className="online-day-art" style={{backgroundImage:`url("${morningImage(room.memes?.enabled === false ? 0 : room.morning?.deaths ?? 0)}")`}}/><h3>Thông báo buổi sáng</h3><p>{room.morning?.text ?? room.log.filter(line => line.startsWith('Sáng ngày')).at(-1)}</p></section>}
       {room.announcements.map(line => <p className="notice" key={line}>{line}</p>)}
       {(phase === 'clues' || phase === 'white-guess') && <section className="panel"><h3>{phase === 'clues' ? 'Đang nói' : 'Đang đoán'} · {names.find(p => p.id === room.speaker)?.name}</h3>
         {((canSpeak && !room.me.host) || canGuess) && <><label>{canGuess ? 'Đoán từ của Dân' : 'Ghi lại gợi ý'}<input maxLength={canGuess ? 80 : 240} value={text} onChange={e => setText(e.target.value)}/></label>
           <Button disabled={blocked || !text.trim()} onClick={() => void send({ type: canGuess ? 'guess' : 'clue', text })}>{canGuess ? 'Chốt câu trả lời' : 'Lưu gợi ý'}</Button></>}
-        {phase === 'clues' && room.me.host && <div className="online-clue-notes"><p>Nhập gợi ý cho bất kỳ ai trong vòng {room.round}, rồi bấm Lưu cạnh tên người đó.</p>
-          {names.filter(p => !p.host && p.alive).map(p => <HostClueNote key={`${room.round}:${p.id}`} player={p} value={room.clueNotes?.[room.round]?.[p.id] ?? ''} blocked={blocked} send={send}/>)}</div>}
+        {phase === 'clues' && room.me.host && <div className="online-clue-notes"><p>Gợi ý vòng {room.round} · xếp theo thứ tự nói. Lưu lại để tiện đối chiếu.</p>
+          <div className="online-clue-table">{names.filter(p => !p.host && p.alive)
+            .sort((a,b)=>(room.hostSpy?.order.indexOf(a.id)??0)-(room.hostSpy?.order.indexOf(b.id)??0))
+            .map((p,index)=><HostClueNote key={`${room.round}:${p.id}`} player={p} position={index+1} value={room.clueNotes?.[room.round]?.[p.id] ?? ''} blocked={blocked} send={send}/>)}</div></div>}
+      </section>}
+      {phase === 'discussion' && room.gameId === 'spy' && room.spyFlexible && <section className="panel spy-round-controls">
+        <h3>Gợi ý và bỏ phiếu</h3>
+        <p>Đã hoàn tất {room.clueRoundsCompleted}/{room.clueRoundLimit} lượt gợi ý · đã loại {room.spyEliminationsUsed}/{room.spyMaxEliminations} người tối đa.</p>
+        {room.me.host ? <div className="spy-actions">
+          <label>Số lượt gợi ý tối đa<select aria-label="Số lượt gợi ý tối đa" disabled={blocked} value={room.clueRoundLimit} onChange={event => void send({ type: 'clue-limit', spyClueRoundLimit: Number(event.target.value) as 1|2|3 })}>
+            {[room.round, ...[1,2,3].filter(round => round > room.round)].map(round => <option key={round} value={round}>{round} lượt</option>)}</select></label>
+          {room.canStartClueRound && <Button variant="secondary" disabled={blocked} onClick={() => void send({ type: 'next', spyAction: 'clues' })}>Bắt đầu lượt gợi ý {room.round + 1}</Button>}
+          {room.clueRoundsCompleted > 0 && room.spyVoteCapacity > 0 && <>
+            <label>Số người cần loại<select aria-label="Số người cần loại" disabled={blocked} value={spyVoteCount} onChange={event => setSpyVoteCount(Number(event.target.value))}>
+              {Array.from({ length: room.spyVoteCapacity }, (_, index) => index + 1).map(count => <option key={count} value={count}>{count} người</option>)}
+            </select></label>
+            <Button disabled={blocked} onClick={() => void send({ type: 'next', spyAction: 'vote', spyVoteCount })}>Mở bỏ phiếu · tối đa {room.spyVoteCapacity} người</Button>
+          </>}
+        </div> : <p>Chờ quản trò chọn lượt gợi ý tiếp theo hoặc mở bỏ phiếu.</p>}
       </section>}
       {room.task && <ActionPicker key={`action:${room.phaseId}`} task={{ ...room.task, names, votes:room.votesByTarget }} submitted={room.choice}
         blocked={blocked || (phase === 'night' && room.task.label !== 'CẮN' && !!room.choice)}
@@ -290,20 +323,20 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
           <Button disabled={blocked || eliminated.length !== room.quota} onClick={() => { if (confirm('Chốt loại những người đã chọn?')) void send({ type: 'next', targets: eliminated }); }}>Chốt người bị loại</Button>
           <Button variant="secondary" disabled={blocked} onClick={() => { if (confirm('Không loại ai và chuyển sang vòng gợi ý tiếp?')) void send({ type: 'next', targets: [] }); }}>Hòa phiếu · Không loại ai</Button></>}
       </section>}
-      {room.me.host && !['lobby','deal','ended','white-guess'].includes(room.phase) && !(phase === 'vote' && room.gameId === 'spy') && <Button className="full-width" disabled={blocked}
+      {room.me.host && !['lobby','deal','ended','white-guess'].includes(room.phase) && room.gameId !== 'bingo' && !(phase === 'vote' && room.gameId === 'spy') && !(phase === 'discussion' && room.gameId === 'spy' && room.spyFlexible) && <Button className="full-width" disabled={blocked}
         data-testid="advance-phase" onClick={() => { if (room.phase==='night' ? !confirmNight() : room.phase==='vote' && !confirm('Chốt phiếu? Những người chưa gửi sẽ bỏ lượt.')) return; void send({ type: 'next' }); }}>
         {phase === 'clues' ? 'Bỏ lượt nói · Người tiếp theo' : phase==='night' ? nextNightLabel : phase==='vote' ? 'Chốt phiếu · Công bố kết quả' : phase==='deal' ? 'Tất cả đã xem thẻ · Bắt đầu chơi' : phase==='day'||phase==='discussion' ? 'Kết thúc thảo luận · Mở bỏ phiếu' : 'Hoàn tất công bố · Tiếp tục ván'}</Button>}
       {!['lobby','deal','ended'].includes(room.phase) && <RoomClock room={room} send={send} blocked={blocked}/>}
-      {phase === 'ended' && <section className="panel online-victory"><h2>{room.winner} chiến thắng</h2><p>{room.recap}</p>
+      {phase === 'ended' && <section className="panel online-victory"><h2>{room.winner === 'Chưa có ai' ? 'Hết giờ · Chưa có người thắng' : `${room.winner} chiến thắng`}</h2><p>{room.recap}</p>
         {room.gameId === 'werewolf' && room.winner === 'Phe Sói' && room.memes?.enabled !== false && <WolfVictory key={room.phaseId} eventId={`${room.code}:${room.phaseId}`}/>}
         {room.gameId === 'werewolf' && room.winner !== 'Phe Sói' && room.memes?.enabled !== false && <MemeCard memeId={reactionMeme(`${room.code}:${room.phaseId}:ended`)} caption="Ván này toàn cao thủ." kind="ended"/>}
         {room.me.host && <Button disabled={blocked} onClick={() => void send({ type: 'reset' })}>Ván mới · Giữ bảng điểm</Button>}</section>}
       {phase !== 'lobby' && roster}
 
       {phase === 'reveal' && <section className="panel"><h3>Người bị loại</h3>{names.filter(p => !p.host && !p.alive).map(p => <p key={p.id}>{p.name} · {p.role ?? 'Giấu vai'}</p>)}</section>}
-      {room.clueNotes && <details className="panel"><summary>Gợi ý các vòng</summary>{Object.entries(room.clueNotes).map(([round, notes]) => <div key={round}><h3>Vòng {round}</h3>{Object.entries(notes).map(([id, note]) => <p key={id}>{names.find(p => p.id === id)?.name} · {note}</p>)}</div>)}</details>}
+      {room.clueNotes && <details className="panel spy-clue-history"><summary>Lịch sử gợi ý</summary>{Object.entries(room.clueNotes).sort(([a],[b])=>Number(a)-Number(b)).map(([round, notes]) => <section key={round}><h3>Vòng {round}</h3><div>{Object.entries(notes).map(([id, note]) => <article key={id}><strong>{names.find(p => p.id === id)?.name ?? 'Người chơi'}</strong><p>{note || 'Chưa ghi gợi ý'}</p></article>)}</div></section>)}</details>}
       {room.me.host && phase !== 'lobby' && <section className="panel"><Button variant="secondary" onClick={() => setShowPrivate(!showPrivate)}>{showPrivate ? 'Ẩn thông tin quản trò' : 'Hiện thông tin riêng của quản trò'}</Button>
-        {showPrivate && <><ul className="online-roster">{names.filter(p => !p.host).map(p => <li key={p.id}><strong>{p.name}</strong><span>{p.role} · {(room.hostWolf?.players.find(w=>w.id===p.id)?.alive ?? p.alive) ? 'Còn sống' : 'Đã chết'} {p.word && `· ${p.word}`}</span></li>)}</ul>
+        {showPrivate && <><ul className="online-roster">{names.filter(p => !p.host).map(p => <li key={p.id}><strong>{p.name}</strong>{room.gameId === 'bingo' ? <span>{room.hostBingo?.players.find(b => b.id === p.id)?.hints.join(' · ')}</span> : <span>{p.role} · {(room.hostWolf?.players.find(w=>w.id===p.id)?.alive ?? p.alive) ? 'Còn sống' : 'Đã chết'} {p.word && `· ${p.word}`}</span>}</li>)}</ul>
           {room.hostWolf?.discoveries.map((line, index) => <p key={index}>{line}</p>)}</>}
         <Button variant="ghost" disabled={busy || status !== 'online'} onClick={() => { if (confirm('Hủy ván hiện tại và về phòng chờ?')) void send({ type: 'reset' }); }}>Hủy ván</Button>
       </section>}

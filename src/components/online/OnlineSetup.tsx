@@ -5,6 +5,8 @@ import type { OnlineCommand, OnlineView } from '../../../shared/online';
 import { SpyWordLibrary } from '../spy/SpyWordLibrary';
 import { factionLabel, roleThemeStyle, RoleName, type RoleFaction } from '../werewolf/RoleVisual';
 import { Button } from '../ui/button';
+import { defaultBingoSetup, type BingoSetup } from '../../../shared/games/bingo';
+import { BingoOnlineSetup } from '../bingo/BingoOnlineSetup';
 
 const roleGroups: Record<RoleFaction, MRole[]> = {
   wolf: ['wolf', 'elderWolf', 'nightmare', 'graveWolf'],
@@ -17,6 +19,11 @@ export function OnlineSetup({ room, blocked, send }: { room: OnlineView; blocked
   const count = room.players.filter(p => !p.host).length;
   const [counts, setCounts] = useState(() => suggestRoles(Math.max(4, count)));
   const [setup, setSetup] = useState(defaultSpySetup);
+  const [bingoSetup, setBingoSetup] = useState<BingoSetup>(() => defaultBingoSetup());
+  const participants = room.players.filter(player => !player.host);
+  const participantsRef = useRef(participants);
+  participantsRef.current = participants;
+  const participantKey = participants.map(player => player.id).join(',');
   const previousCount = useRef(count);
   useEffect(() => {
     const previous = previousCount.current;
@@ -26,17 +33,39 @@ export function OnlineSetup({ room, blocked, send }: { room: OnlineView; blocked
       ...current, villager: Math.max(0, current.villager + count - previous),
     });
     setSetup(old => ({ ...old, count, counts: suggestSpyCounts(count) }));
-  }, [count]);
+    setBingoSetup(old => {
+      const roster = participantsRef.current;
+      const selectedCount = Math.min(Math.max(4, old.count), count);
+      const selectedIds = old.players.map(player => player.id)
+        .filter(id => roster.some(player => player.id === id))
+        .slice(0, selectedCount);
+      for (const player of roster) {
+        if (selectedIds.length >= selectedCount) break;
+        if (!selectedIds.includes(player.id)) selectedIds.push(player.id);
+      }
+      return {
+        ...old,
+        players: selectedIds.flatMap(id => {
+          const player = roster.find(item => item.id === id);
+          return player ? [{ id: player.id, name: player.name }] : [];
+        }),
+      };
+    });
+    // participantKey changes only when the room roster changes, not on every snapshot.
+  }, [count, participantKey]);
   const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
-  const participants = room.players.filter(player => !player.host);
   const errors = count < 4 ? [] : room.gameId === 'werewolf'
     ? validateSetup(participants.map(player => player.name), counts)
-    : validateSpySetup({ ...setup, count }, participants.map(player => ({ ...player, active: true, score: player.score ?? 0 })));
+    : room.gameId === 'spy'
+      ? validateSpySetup({ ...setup, count }, participants.map(player => ({ ...player, active: true, score: player.score ?? 0 })))
+      : [];
   const warnings = room.gameId === 'werewolf' && count >= 4 ? balanceWarnings(count, counts) : [];
-  const startRound = (prepared = setup) => {
+  const startRound = (prepared = setup, preparedBingo = bingoSetup) => {
     const wordPool: [string, string][] | undefined = prepared.wordMode === 'random' && prepared.wordPreview
       ? [[prepared.wordPreview.civilian, prepared.wordPreview.spy]] : undefined;
-    void send({ type: 'start', counts, spySetup: { ...prepared, count, wordPool } });
+    if (room.gameId === 'bingo') void send({ type: 'start', bingoSetup: preparedBingo });
+    else if (room.gameId === 'spy') void send({ type: 'start', spySetup: { ...prepared, count, wordPool } });
+    else void send({ type: 'start', counts });
   };
   const changeRoleCount = (role: MRole, value: number) => {
     if (!Number.isFinite(value)) return;
@@ -47,9 +76,9 @@ export function OnlineSetup({ room, blocked, send }: { room: OnlineView; blocked
     }));
   };
   return <section className={`online-settings ${room.gameId === 'werewolf' ? 'mod-shell mod-flat mod-setup' : 'panel'}`}>
-    <div className="mod-heading"><div><p className="eyebrow">{room.gameId === 'werewolf' ? 'MA SÓI' : 'KẺ GIÁN ĐIỆP'} · CHUẨN BỊ ONLINE</p><h2>{room.gameId === 'werewolf' ? 'Chọn bộ vai' : 'Chuẩn bị ván Gián điệp'}</h2></div></div>
+    <div className="mod-heading"><div><p className="eyebrow">{room.gameId === 'werewolf' ? 'MA SÓI' : room.gameId === 'spy' ? 'KẺ GIÁN ĐIỆP' : 'BINGO'} · CHUẨN BỊ ONLINE</p><h2>{room.gameId === 'werewolf' ? 'Chọn bộ vai' : room.gameId === 'spy' ? 'Chuẩn bị ván Gián điệp' : 'Chuẩn bị đề Bingo'}</h2></div></div>
     {count < 4 && <div className="online-lobby-empty"><h3>Đang chờ bạn bè</h3><p>Cần thêm {4 - count} người để bắt đầu. {room.gameId === 'spy' ? 'Bạn có thể chuẩn bị cặp từ và Gemini ngay bên dưới.' : 'Gửi lời mời hoặc mã QR phía trên để mọi người vào phòng.'}</p></div>}
-    {(count >= 4 || room.gameId === 'spy') && <>
+    {(count >= 4 || room.gameId === 'spy' || room.gameId === 'bingo') && <>
     <fieldset className="online-setup-fields" disabled={blocked}>
     {room.gameId === 'werewolf' ? <>
       <p>Thêm hoặc bớt vai sẽ tự điều chỉnh số Dân làng còn lại khi có thể.</p>
@@ -72,7 +101,7 @@ export function OnlineSetup({ room, blocked, send }: { room: OnlineView; blocked
       </section>)}
       {warnings.map(message => <p className="small-note" key={message}>{message}</p>)}
       {errors.length > 0 && <div className="notice" role="status">{errors.map(message => <p key={message}>{message}</p>)}</div>}
-    </> : <>
+    </> : room.gameId === 'spy' ? <>
       {count >= 4 && <div className="online-counts">{(['civilian','spy','white'] as const).map(role => <label key={role}>{spyRoleLabel[role]}
         <input type="number" min={0} max={20} value={setup.counts[role]} onChange={e => setSetup({ ...setup, counts: { ...setup.counts, [role]: Number(e.target.value) } })}/></label>)}</div>}
       <label><input type="checkbox" checked={setup.scoring} onChange={e => setSetup({ ...setup, scoring: e.target.checked })}/> Tính điểm cả nhóm qua các ván</label>
@@ -87,8 +116,8 @@ export function OnlineSetup({ room, blocked, send }: { room: OnlineView; blocked
       }))}/>
       {setup.wordMode === 'random' && !setup.wordPreview && <p className="small-note">Bấm “Quay cặp từ” để xem và duyệt từ trước khi chia thẻ.</p>}
       {errors.length > 0 && <div className="notice" role="status">{errors.map(message => <p key={message}>{message}</p>)}</div>}
+    </> : <BingoOnlineSetup playerCount={count} players={participants} setup={bingoSetup} blocked={blocked} onChange={setBingoSetup} onStart={prepared => startRound(setup, prepared)}/>}</fieldset>
+    {room.gameId !== 'bingo' && <div className="mod-actions"><Button disabled={blocked || count < 4 || errors.length > 0 || (room.gameId === 'spy' && setup.wordMode === 'random' && !setup.wordPreview)} onClick={()=>startRound()}>Chia vai & bắt đầu</Button></div>}
     </>}
-    <div className="mod-actions"><Button disabled={blocked || count < 4 || errors.length > 0 || (room.gameId === 'spy' && setup.wordMode === 'random' && !setup.wordPreview)} onClick={()=>startRound()}>Chia vai & bắt đầu</Button></div>
-    </fieldset></>}
   </section>;
 }

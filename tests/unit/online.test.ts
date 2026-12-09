@@ -338,7 +338,7 @@ describe('multiplayer house rules and private projections', () => {
     expect(()=>command(used,witch.id,{type:'action',kind:'save',targets:[]})).toThrow('Loại kỹ năng');
   });
   it('lets the first eliminated White guess immediately, protects the answer, and scores only once', () => {
-    const setup = { ...defaultSpySetup(), scoring: true, count: 7, counts: suggestSpyCounts(7), wordMode: 'custom' as const, civilianWord: 'Mèo', spyWord: 'Hổ' };
+    const setup = { ...defaultSpySetup(), openingHint:'Gợi ý chung', scoring: true, count: 7, counts: suggestSpyCounts(7), wordMode: 'custom' as const, civilianWord: 'Mèo', spyWord: 'Hổ' };
     let game = command(room('spy'), 'host', { type: 'start', spySetup: setup });
     const white = game.spy!.players.find(p => p.role === 'white')!.id;
     const spyPlayer = game.spy!.players.find(p => p.role === 'spy')!.id;
@@ -349,28 +349,64 @@ describe('multiplayer house rules and private projections', () => {
     while (game.phase === 'clues') game = command(game, 'host', { type: 'next' });
     game = command(game, 'host', { type: 'next' });
     game = command(game, 'host', { type: 'next', targets: [white] });
+    game = command(game, 'host', { type: 'next' });
     expect(game.phase).toBe('white-guess');
     expect(onlineView(game, spyPlayer, new Set()).players.find(p => p.id === white)?.role).toBe('Kẻ Trắng');
     expect(JSON.stringify(onlineView(game, white, new Set()))).not.toContain('Mèo');
     expect(onlineView(game, white, new Set()).speaker).toBe(white);
     expect(game.spy!.players.find(p => p.id === white)?.alive).toBe(false);
     const missed=command(game,white,{type:'guess',text:'Sai'});
-    expect(missed.phase).toBe('clues');expect(missed.spy!.voteRound).toBe(2);
-    expect(onlineView(missed,spyPlayer,new Set()).quota).toBe(3);
+    expect(missed.phase).toBe('discussion');expect(missed.spy!.voteRound).toBe(2);
+    expect(onlineView(missed,'host',new Set()).spyVoteCapacity).toBe(3);
     expect(()=>command(missed,white,{type:'guess',text:'Mèo'})).toThrow('lượt đoán');
     expect(() => command(game, spyPlayer, { type: 'guess', text: 'Mèo' })).toThrow('lượt đoán');
-    game = command(game, white, { type: 'guess', text: 'Mèo' });
-    expect(game.phase).toBe('ended'); expect(game.players.find(p => p.id === white)?.score).toBe(5);
-    game = command(game, 'host', { type: 'timer', seconds: 0 });
-    expect(game.players.find(p => p.id === white)?.score).toBe(5);
+    const won = command(game, white, { type: 'guess', text: 'Mèo' });
+    expect(won.phase).toBe('ended'); expect(won.players.find(p => p.id === white)?.score).toBe(6);
+    const settled = command(won, 'host', { type: 'timer', seconds: 0 });
+    expect(settled.players.find(p => p.id === white)?.score).toBe(6);
   });
-  it('retains two clue rounds before the first vote for four players', () => {
-    const setup = { ...defaultSpySetup(), count: 4, counts: suggestSpyCounts(4) };
+  it('lets the host choose up to three clue rounds and decide when to open voting', () => {
+    const setup = { ...defaultSpySetup(), count: 4, counts: suggestSpyCounts(4), clueRoundLimit:2 as const };
     let game = command(room('spy', 4), 'host', { type: 'start', spySetup: setup });
     for (const p of game.players.filter(p => !p.host)) game = command(game, p.id, { type: 'seen' });
     game = command(game, 'host', { type: 'next' });
     for (let i = 0; i < 4; i++) game = command(game, 'host', { type: 'next' });
-    expect(game.spy!.clueRound).toBe(2); expect(game.phase).toBe('clues');
+    expect(game.spy!.clueRound).toBe(1); expect(game.phase).toBe('discussion');
+    expect(onlineView(game,'host',new Set()).canStartClueRound).toBe(true);
+    game=command(game,'host',{type:'next',spyAction:'clues'});
+    for (let i = 0; i < 4; i++) game = command(game, 'host', { type: 'next' });
+    expect(game.spy!.clueRound).toBe(2); expect(game.phase).toBe('discussion');
+    expect(onlineView(game,'host',new Set()).canStartClueRound).toBe(false);
+    game=command(game,'host',{type:'next',spyAction:'vote',spyVoteCount:1});
+    expect(game.phase).toBe('vote');expect(onlineView(game,'host',new Set()).quota).toBe(1);
+  });
+  it('allows split multi-person votes up to spies plus White plus one after a clue round', () => {
+    const setup={...defaultSpySetup(),count:6,counts:{civilian:4,spy:1,white:1},openingHint:'Gợi ý chung',clueRoundLimit:2 as const};
+    let game=command(room('spy',6),'host',{type:'start',spySetup:setup});
+    for(const player of game.players.filter(player=>!player.host))game=command(game,player.id,{type:'seen'});
+    game=command(game,'host',{type:'clue-limit',spyClueRoundLimit:2});
+    game=command(game,'host',{type:'next'});
+    while(game.phase==='clues')game=command(game,'host',{type:'next'});
+    expect(game.phase).toBe('discussion');
+    expect(onlineView(game,'host',new Set()).spyVoteCapacity).toBe(3);
+    const civilians=game.spy!.players.filter(player=>player.role==='civilian').map(player=>player.id);
+    game=command(game,'host',{type:'next',spyAction:'vote',spyVoteCount:2});
+    expect(onlineTask(game,civilians[0])?.count).toBe(2);
+    for(const player of game.players.filter(player=>!player.host&&player.alive))
+      game=command(game,player.id,{type:'action',targets:civilians.slice(0,2)});
+    game=command(game,'host',{type:'next',targets:civilians.slice(0,2)});
+    game=command(game,'host',{type:'next'});
+    expect(game.phase).toBe('discussion');
+    expect(onlineView(game,'host',new Set()).spyVoteCapacity).toBe(1);
+    game=command(game,'host',{type:'next',spyAction:'clues'});
+    while(game.phase==='clues')game=command(game,'host',{type:'next'});
+    game=command(game,'host',{type:'next',spyAction:'vote',spyVoteCount:1});
+    for(const player of game.players.filter(player=>!player.host&&player.alive))
+      game=command(game,player.id,{type:'action',targets:[civilians[2]]});
+    game=command(game,'host',{type:'next',targets:[civilians[2]]});
+    game=command(game,'host',{type:'next'});
+    expect(game.phase).toBe('ended');expect(game.winner).toBe('Phe Gián điệp');
+    expect(game.spy!.eliminatedCount).toBe(3);
   });
   it('lets the host record clues out of order while player submissions remain limited to their own turn', () => {
     let game = command(room('spy', 4), 'host', { type: 'start' });

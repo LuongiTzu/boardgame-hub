@@ -7,11 +7,12 @@ export type SpyPlayer = {id:string;name:string;role?:SpyRole;alive:boolean;viewe
 export type SpyResult = {winner:'civilian'|'infiltrators'|'white';reason:string;awards:{id:string;name:string;points:number}[]};
 export type SpyGame = {
   id:string;setup:SpySetup;players:SpyPlayer[];phase:SpyPhase;words?:{civilian:string;spy:string};
-  starter?:string;order:string[];spoken:string[];clueRound:number;cluesBeforeVote:number;voteRound:1|2;
-  eliminations:{id:string;round:1|2;revealed:boolean}[];whiteQueue:string[];whiteGuesses:{id:string;answer:string;correct:boolean}[];
+  starter?:string;order:string[];spoken:string[];clueRound:number;cluesBeforeVote:number;voteRound:number;
+  eliminations:{id:string;round:number;revealed:boolean}[];whiteQueue:string[];whiteGuesses:{id:string;answer:string;correct:boolean}[];
   clock:SpyClock;clockMode:'discussion'|'defense';log:string[];result?:SpyResult;
   clueNotes?:Record<string,Record<string,string>>;
   clueColumns?:1|2;
+  flexibleOnline?:boolean;completedClueRounds?:number;eliminatedCount?:number;voteCount?:number;
 };
 export type SpySnapshot = {setup:SpySetup;roster:SpyRosterPlayer[];game?:SpyGame;results:{id:string;result:SpyResult}[]};
 export type SpySession = SpySnapshot & {version:1;undo:SpySnapshot[]};
@@ -112,6 +113,12 @@ export function drawSpyFirst(game:SpyGame,random:RandomIndex=randomSpyIndex):Spy
   if(game.phase==='clues'&&game.spoken.length)throw Error('Vòng đã có người nói, không quay lại người đầu.');
   const n=structuredClone(game);chooseOrder(n,random);if(n.phase==='draw-first')n.phase='deal';return n;
 }
+export function startSpyOnlineGame(setup:SpySetup,roster:SpyRosterPlayer[],random:RandomIndex=randomSpyIndex):SpyGame {
+  const game=createSpyGame(setup,roster);
+  const withFirst=drawSpyFirst(drawSpyWords(drawSpyRoles(game,random),random),random);
+  withFirst.flexibleOnline=true;withFirst.completedClueRounds=0;withFirst.eliminatedCount=0;withFirst.cluesBeforeVote=1;
+  return withFirst;
+}
 export function viewSpyCard(game:SpyGame,id:string):SpyGame {
   requirePhase(game,'deal','clues');const n=structuredClone(game);find(n,id).viewed=true;return n;
 }
@@ -127,24 +134,49 @@ export function finishSpySpeaker(game:SpyGame,random:RandomIndex=randomSpyIndex)
   if(!id)throw Error('Vòng gợi ý đã kết thúc.');n.spoken.push(id);
   if(n.spoken.length===n.order.length){
     n.log.push(`Hoàn tất vòng gợi ý ${n.clueRound}.`);
-    if(n.cluesBeforeVote>1){n.cluesBeforeVote--;nextClueRound(n,random);}
+    if(n.flexibleOnline){n.completedClueRounds=(n.completedClueRounds??0)+1;n.phase='discussion';n.clockMode='discussion';n.clock=spyClock(n.setup.discussionSeconds);}
+    else if(n.cluesBeforeVote>1){n.cluesBeforeVote--;nextClueRound(n,random);}
     else{n.phase='discussion';n.clockMode='discussion';n.clock=spyClock(n.setup.discussionSeconds);}
   }
   return n;
+}
+export function beginSpyClueRound(game:SpyGame,random:RandomIndex=randomSpyIndex):SpyGame {
+  requirePhase(game,'discussion');
+  if(!game.flexibleOnline)throw Error('Chỉ chế độ nhiều người chơi hỗ trợ chọn lượt gợi ý.');
+  if(game.clueRound>=(game.setup.clueRoundLimit??3))throw Error('Đã đạt số lượt gợi ý tối đa.');
+  const next=structuredClone(game);nextClueRound(next,random);return next;
 }
 export function noteSpyClue(game:SpyGame,id:string,round:number,text:string):SpyGame {
   find(game,id);
   if(!Number.isInteger(round)||round<1||round>(game.clueColumns??game.clueRound)||text.length>240)throw Error('Ghi chú vòng gợi ý không hợp lệ.');
   return {...game,clueNotes:{...game.clueNotes,[round]:{...game.clueNotes?.[round],[id]:text}}};
 }
-export function beginSpyVote(game:SpyGame):SpyGame {
-  requirePhase(game,'discussion');const n=structuredClone(game);n.phase='vote';n.clockMode='defense';n.clock=spyClock(n.setup.defenseSeconds);return n;
+export function spyMaxEliminations(game:SpyGame):number {
+  return game.setup.counts.spy+game.setup.counts.white+1;
+}
+export function spyVoteCapacity(game:SpyGame):number {
+  if(!game.flexibleOnline)return spyVoteQuota(game);
+  return Math.min(spyMaxEliminations(game)-(game.eliminatedCount??0),game.players.filter(player=>player.alive).length);
+}
+export function beginSpyVote(game:SpyGame,voteCount?:number):SpyGame {
+  requirePhase(game,'discussion');const n=structuredClone(game);
+  if(n.flexibleOnline){
+    if((n.completedClueRounds??0)<1)throw Error('Cần hoàn tất ít nhất một lượt gợi ý trước khi bỏ phiếu.');
+    const capacity=spyVoteCapacity(n);
+    if(capacity<1)throw Error('Đã đạt giới hạn loại người.');
+    const count=voteCount??1;
+    if(!Number.isInteger(count)||count<1||count>capacity)throw Error(`Chọn số người cần loại từ 1 đến ${capacity}.`);
+    n.voteCount=count;
+  }
+  n.phase='vote';n.clockMode='defense';n.clock=spyClock(n.setup.defenseSeconds);return n;
 }
 export function spyVoteQuota(game:SpyGame):number {
+  if(game.flexibleOnline)return game.voteCount??1;
   return game.voteRound===1||game.players.length<=5?1:game.setup.counts.spy+game.setup.counts.white;
 }
 export function tieSpyVote(game:SpyGame,random:RandomIndex=randomSpyIndex):SpyGame {
   requirePhase(game,'vote');const n=structuredClone(game);n.log.push(`Vote ${n.voteRound}: vẫn hòa sau biện hộ, không loại ai.`);
+  if(n.flexibleOnline){n.phase='discussion';n.voteCount=undefined;n.clockMode='discussion';n.clock=spyClock(n.setup.discussionSeconds);return n;}
   n.cluesBeforeVote=1;nextClueRound(n,random);return n;
 }
 function finish(game:SpyGame,winner:SpyResult['winner'],reason:string){
@@ -156,6 +188,14 @@ function finish(game:SpyGame,winner:SpyResult['winner'],reason:string){
 function afterReveals(game:SpyGame,random:RandomIndex){
   const remaining=game.players.filter(p=>p.alive&&p.role!=='civilian');
   if(!remaining.length){finish(game,'civilian','Dân thường đã loại hết Gián điệp và Kẻ Trắng.');return;}
+  if(game.flexibleOnline){
+    if((game.eliminatedCount??0)>=spyMaxEliminations(game)){
+      game.eliminations.forEach(elimination=>elimination.revealed=true);
+      finish(game,'infiltrators',`Đã loại tối đa ${spyMaxEliminations(game)} người nhưng vẫn còn Gián điệp hoặc Kẻ Trắng.`);
+      return;
+    }
+    game.phase='discussion';game.voteCount=undefined;game.clockMode='discussion';game.clock=spyClock(game.setup.discussionSeconds);return;
+  }
   if(game.voteRound===2){finish(game,'infiltrators',`Sau hai lượt loại, vẫn còn ${remaining.filter(p=>p.role==='spy').length} Gián điệp và ${remaining.filter(p=>p.role==='white').length} Kẻ Trắng sống sót.`);return;}
   game.voteRound=2;game.cluesBeforeVote=1;nextClueRound(game,random);
 }
@@ -163,6 +203,13 @@ export function commitSpyVote(game:SpyGame,ids:string[],random:RandomIndex=rando
   requirePhase(game,'vote');
   if(ids.length!==spyVoteQuota(game)||new Set(ids).size!==ids.length)throw Error(`Chọn đúng ${spyVoteQuota(game)} người khác nhau để loại.`);
   if(ids.some(id=>!find(game,id).alive))throw Error('Người đã bị loại không tham gia vote nữa.');
+  if(game.flexibleOnline){
+    const n=structuredClone(game);
+    for(const id of ids){find(n,id).alive=false;n.eliminations.push({id,round:n.voteRound,revealed:false});}
+    n.eliminatedCount=(n.eliminatedCount??0)+ids.length;n.voteRound++;
+    n.log.push(`Bỏ phiếu: loại ${ids.map(id=>find(n,id).name).join(', ')} (vai được giữ kín).`);
+    n.clock={...n.clock,deadline:undefined};n.phase='reveal';return n;
+  }
   const n=structuredClone(game),delayed=n.players.length>5;
   const immediateWhite=delayed&&n.voteRound===1&&find(n,ids[0]).role==='white';
   for(const id of ids){find(n,id).alive=false;n.eliminations.push({id,round:n.voteRound,revealed:!delayed||immediateWhite});}
@@ -179,6 +226,7 @@ export function commitSpyVote(game:SpyGame,ids:string[],random:RandomIndex=rando
 export function continueSpyReveal(game:SpyGame,random:RandomIndex=randomSpyIndex):SpyGame {
   requirePhase(game,'reveal');const n=structuredClone(game);
   n.whiteQueue=n.eliminations.filter(e=>find(n,e.id).role==='white'&&!n.whiteGuesses.some(g=>g.id===e.id)).map(e=>e.id);
+  if(n.flexibleOnline)for(const id of n.whiteQueue){const elimination=n.eliminations.find(entry=>entry.id===id);if(elimination)elimination.revealed=true;}
   if(n.whiteQueue.length){n.phase='white-guess';n.clockMode='defense';n.clock=spyClock(n.setup.defenseSeconds);}
   else afterReveals(n,random);
   return n;

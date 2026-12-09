@@ -1,0 +1,938 @@
+/* ==========================================================================
+   BINGO – THẬT HAY XẠO · Mobile-first PWA Game UI
+   Strictly scoped to Bingo components and body[data-game="bingo"]
+   ========================================================================== */
+
+body[data-game=bingo] {
+  --bingo-bg: #0e091d;
+  --bingo-surface: #1a1233;
+  --bingo-surface-2: #241946;
+  --bingo-surface-glass: rgba(29, 20, 56, 0.82);
+  --bingo-input: #140d29;
+  --bingo-edge: rgba(185, 147, 255, 0.28);
+  --bingo-edge-strong: rgba(196, 167, 255, 0.62);
+  --bingo-accent: #c4a7ff;
+  --bingo-accent-deep: #7c4dff;
+  --bingo-cyan: #5eead4;
+  --bingo-truth: #34d399;
+  --bingo-fake: #fb7185;
+  --bingo-gold: #fbbf24;
+  --bingo-ink: #f8f5ff;
+  --bingo-muted: #cfc4ea;
+
+  --lime: var(--bingo-accent);
+  --comic-bg: var(--bingo-bg);
+  --panel: var(--bingo-surface);
+  --border: var(--bingo-edge);
+  --muted: var(--bingo-muted);
+  --comic-input: var(--bingo-input);
+  --comic-accent: var(--bingo-accent);
+  --comic-panel: var(--bingo-surface);
+  --comic-edge: var(--bingo-edge);
+  --comic-muted: var(--bingo-muted);
+
+  background-color: var(--bingo-bg);
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(124, 77, 255, 0.22), transparent 42%),
+    radial-gradient(circle at 88% 18%, rgba(94, 234, 212, 0.12), transparent 36%),
+    radial-gradient(circle at 50% 90%, rgba(251, 113, 133, 0.10), transparent 45%);
+  background-attachment: fixed;
+}
+
+body[data-game=bingo]::before {
+  opacity: .87;
+  background:
+    linear-gradient(to bottom, rgba(22, 12, 41, .44), rgba(22, 12, 41, .28) 50%, var(--bingo-bg)),
+    url('/art/campfire-forest.webp') center 65% / cover no-repeat;
+}
+
+body[data-game=bingo] .panel,
+body[data-game=bingo] .online-settings.panel {
+  background: linear-gradient(165deg, rgba(36, 25, 70, 0.92), rgba(21, 14, 42, 0.96));
+  border: 1px solid var(--bingo-edge);
+  border-radius: 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 14px 32px -12px rgba(5, 2, 16, 0.85);
+}
+
+body[data-game=bingo] .panel.online-description {
+  background:
+    linear-gradient(100deg, rgba(20, 12, 40, .94), rgba(30, 18, 51, .73)),
+    url('/art/roles/day.webp') center / cover no-repeat;
+}
+.bingo-avatar-picker { margin: 12px 0; padding: 12px; border: 1px solid var(--bingo-edge); border-radius: 12px; }
+.bingo-avatar-picker legend { padding: 0 6px; font-weight: 750; }
+.bingo-avatar-picker > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; }
+.bingo-avatar-picker button { aspect-ratio: 1; padding: 2px; border: 2px solid transparent; background: #211934; border-radius: 10px; }
+.bingo-avatar-picker button[aria-pressed=true] { border-color: var(--bingo-cyan); box-shadow: 0 0 0 1px var(--bingo-cyan); }
+.bingo-avatar-picker img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
+img.bingo-avatar-mini { object-fit: cover; }
+
+body[data-game=bingo] .online-room-header {
+  padding: 18px 20px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(44, 30, 86, 0.85), rgba(20, 13, 41, 0.92));
+  border: 1px solid var(--bingo-edge);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 16px 34px -16px rgba(0, 0, 0, 0.8);
+}
+
+body[data-game=bingo] .online-phase {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(124, 77, 255, 0.26), rgba(94, 234, 212, 0.14));
+  border: 1px solid var(--bingo-edge-strong);
+  font-size: clamp(1.05rem, 3.6vw, 1.35rem);
+  box-shadow: 0 6px 20px -8px rgba(124, 77, 255, 0.5);
+}
+
+body[data-game=bingo] input,
+body[data-game=bingo] select,
+body[data-game=bingo] textarea {
+  background: rgba(14, 9, 29, 0.85);
+  border: 1.5px solid rgba(185, 147, 255, 0.3);
+  border-radius: 12px;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+body[data-game=bingo] input:focus,
+body[data-game=bingo] select:focus,
+body[data-game=bingo] textarea:focus {
+  background: rgba(20, 13, 41, 0.98);
+  border-color: var(--bingo-accent);
+  box-shadow: 0 0 0 3px rgba(196, 167, 255, 0.22);
+}
+
+body[data-game=bingo] .button {
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 4px 0 rgba(9, 5, 20, 0.92),
+    0 10px 20px -8px rgba(0, 0, 0, 0.65);
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease, box-shadow 140ms ease;
+}
+
+body[data-game=bingo] .button-primary {
+  background: linear-gradient(135deg, #d7c3ff 0%, #b388ff 52%, #925cff 100%);
+  color: #130b26;
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+body[data-game=bingo] .button-secondary {
+  background: linear-gradient(160deg, #2d2055, #20163f);
+  color: #f4eeff;
+  border-color: rgba(196, 167, 255, 0.35);
+}
+
+body[data-game=bingo] .button-ghost {
+  box-shadow: none;
+  border-color: transparent;
+}
+
+body[data-game=bingo] .button:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow:
+    0 2px 0 rgba(9, 5, 20, 0.95),
+    0 4px 10px -4px rgba(0, 0, 0, 0.55);
+}
+
+/* ---------- Animations ---------- */
+@keyframes bingo-rise-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes bingo-pulse-dot {
+  0%, 100% { transform: scale(1); opacity: 1; box-shadow: 0 0 0 0 rgba(94, 234, 212, 0.6); }
+  50% { transform: scale(1.12); opacity: 0.9; box-shadow: 0 0 0 7px rgba(94, 234, 212, 0); }
+}
+
+@keyframes bingo-glow-border {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(196, 167, 255, 0.35), 0 14px 32px -12px rgba(124, 77, 255, 0.45); }
+  50% { box-shadow: 0 0 0 2px rgba(94, 234, 212, 0.55), 0 18px 38px -10px rgba(124, 77, 255, 0.7); }
+}
+
+@keyframes bingo-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+/* ---------- Setup Tabs & AI Review ---------- */
+.bingo-setup-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  margin: 14px 0 18px;
+  border-radius: 16px;
+  background: rgba(12, 8, 25, 0.75);
+  border: 1px solid var(--bingo-edge);
+}
+
+.bingo-setup-tabs button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--bingo-muted);
+  font-weight: 800;
+  font-size: 0.86rem;
+  transition: background 180ms ease, color 180ms ease, transform 140ms ease, box-shadow 180ms ease;
+}
+
+.bingo-setup-tabs button[aria-pressed=true] {
+  background: linear-gradient(135deg, #d7c3ff, #a97dff);
+  color: #140c29;
+  box-shadow: 0 6px 16px -6px rgba(169, 125, 255, 0.7);
+}
+
+.bingo-ai-box,
+.bingo-review-box,
+.bingo-board-card {
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--bingo-edge);
+  background: linear-gradient(160deg, rgba(38, 27, 73, 0.85), rgba(20, 14, 41, 0.92));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 14px 28px -14px rgba(0, 0, 0, 0.8);
+  margin: 14px 0;
+  animation: bingo-rise-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bingo-ai-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.bingo-player-selection {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 18px;
+}
+
+.bingo-player-selection > label {
+  max-width: 260px;
+}
+
+.bingo-player-selection-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.bingo-player-selection-list > span {
+  flex-basis: 100%;
+  font-weight: 600;
+}
+
+.bingo-player-selection-list label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bingo-ai-controls label:last-child:nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+.bingo-review-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 14px;
+}
+
+.bingo-review-head h3 {
+  margin: 0;
+  color: var(--bingo-accent);
+}
+
+.bingo-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(16, 11, 34, 0.85);
+  color: #efe7ff;
+}
+
+.bingo-badge-hard { border-color: rgba(251, 113, 133, 0.45); background: rgba(251, 113, 133, 0.12); color: #fecdd3; }
+.bingo-badge-medium { border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.12); color: #fde68a; }
+.bingo-badge-easy { border-color: rgba(52, 211, 153, 0.45); background: rgba(52, 211, 153, 0.12); color: #a7f3d0; }
+
+.bingo-risk-box {
+  padding: 13px 15px;
+  border-radius: 14px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-left: 4px solid var(--bingo-gold);
+  background: rgba(251, 191, 36, 0.09);
+  color: #fef3c7;
+  margin: 12px 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.bingo-hint-edit-list { display: grid; gap: 10px; margin: 12px 0; }
+.bingo-hint-preview-grid { display: grid; gap: 10px; margin: 12px 0; }
+.bingo-hint-preview-card {
+  padding: 14px;
+  border: 1px solid var(--bingo-edge);
+  background: rgba(14, 9, 29, 0.65);
+  border-radius: 14px;
+}
+.bingo-hint-preview-card h4 { margin: 0 0 8px; color: var(--bingo-accent); }
+.bingo-reviewed-clue { padding: 10px 0; }
+.bingo-reviewed-clue + .bingo-reviewed-clue { border-top: 1px solid var(--bingo-edge); }
+.bingo-reviewed-clue strong { display: block; font-size: 1.1rem; color: #fff; }
+.bingo-reviewed-clue details { margin-top: 4px; font-size: .86rem; color: var(--bingo-muted); }
+.bingo-reviewed-clue summary { cursor: pointer; width: fit-content; }
+.bingo-reviewed-clue p { margin: 6px 0 0; }
+.bingo-hint-edit-row {
+  padding: 12px;
+  border: 1px solid var(--bingo-edge);
+  background: rgba(14, 9, 29, 0.65);
+  border-radius: 14px;
+  display: grid;
+  gap: 8px;
+}
+.bingo-hint-edit-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.bingo-hint-edit-top select { width: auto; min-height: 36px; padding: 4px 28px 4px 10px; font-size: 0.82rem; border-radius: 9px; }
+.bingo-hint-edit-row small { color: var(--bingo-muted); }
+.bingo-online-setup .bingo-online-setup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.bingo-online-setup .bingo-online-setup-grid > div { min-width: 0; }
+.bingo-online-setup .bingo-online-setup-grid.is-preview { grid-template-columns: minmax(0, 1fr); }
+
+/* ---------- PWA Top Sticky Status & Quick-Jump HUD ---------- */
+.bingo-online-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.bingo-hud-sticky {
+  position: sticky;
+  top: max(8px, env(safe-area-inset-top));
+  z-index: 30;
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(19, 12, 39, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(196, 167, 255, 0.38);
+  box-shadow: 0 12px 30px -10px rgba(4, 2, 12, 0.9);
+}
+
+.bingo-stepper {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.bingo-step {
+  padding: 7px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(234, 223, 255, 0.62);
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.25;
+  transition: all 200ms ease;
+}
+
+.bingo-step.active {
+  border-color: rgba(255, 255, 255, 0.35);
+  color: #130b26;
+  background: linear-gradient(135deg, #d7c3ff, #9b6dff);
+  box-shadow: 0 4px 14px -4px rgba(155, 109, 255, 0.75);
+}
+
+.bingo-step.done {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.12);
+  color: #a7f3d0;
+}
+
+.bingo-hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bingo-meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.bingo-quick-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bingo-quick-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  min-height: 34px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(196, 167, 255, 0.25);
+  color: #efe8ff;
+  font-size: 0.76rem;
+  font-weight: 750;
+  text-decoration: none;
+  transition: background 150ms ease, border-color 150ms ease, transform 140ms ease;
+}
+
+.bingo-quick-nav a:hover {
+  background: rgba(196, 167, 255, 0.2);
+  border-color: var(--bingo-accent);
+}
+
+/* ---------- Layered Section Cards ---------- */
+.bingo-section-block {
+  padding: 18px;
+  border-radius: 20px;
+  border: 1px solid var(--bingo-edge);
+  background: linear-gradient(165deg, rgba(35, 24, 67, 0.9), rgba(20, 14, 41, 0.96));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 14px 32px -14px rgba(5, 2, 16, 0.85);
+  animation: bingo-rise-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  scroll-margin-top: 130px;
+}
+
+.bingo-section-block h3 {
+  margin: 0 0 10px;
+  color: #fff;
+  font-size: 1.06rem;
+}
+
+/* ---------- Active Turn / Publish Hero ---------- */
+.bingo-my-turn {
+  border: 1.5px solid rgba(196, 167, 255, 0.55);
+  background:
+    radial-gradient(circle at 90% 10%, rgba(94, 234, 212, 0.14), transparent 45%),
+    linear-gradient(155deg, rgba(53, 35, 99, 0.95), rgba(24, 16, 48, 0.98));
+  animation: bingo-rise-in 260ms ease, bingo-glow-border 3.2s ease-in-out infinite;
+}
+
+.bingo-live-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bingo-cyan);
+  animation: bingo-pulse-dot 1.8s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.bingo-publication-draft { display: grid; gap: 8px; margin: 12px 0 16px; }
+.bingo-draft-row {
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 16px;
+  border-inline-start: 3px solid var(--bingo-accent); border-radius: 8px;
+  padding: 10px 14px; background: #211b37;
+}
+.bingo-draft-row small, .bingo-draft-row strong { display: block; }
+.bingo-draft-row small { color: var(--bingo-muted); }
+.bingo-draft-row strong { color: white; overflow-wrap: anywhere; }
+.bingo-draft-row button { min-height: 40px; padding: 4px 12px; color: #e5d9ff; background: transparent; border: 1px solid var(--bingo-edge); border-radius: 8px; }
+.bingo-draft-row button[aria-pressed=true] { color: #fff; border-color: var(--bingo-accent); }
+.bingo-draft-row input { grid-column: 1 / -1; }
+/* ---------- Published Clue Board ---------- */
+.bingo-pub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.bingo-pub-card {
+  position: relative;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--bingo-edge);
+  background: linear-gradient(165deg, rgba(27, 19, 53, 0.92), rgba(16, 11, 34, 0.96));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 20px -12px rgba(0, 0, 0, 0.85);
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+  transition: transform 160ms ease, border-color 160ms ease;
+  animation: bingo-rise-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bingo-pub-card.is-me {
+  border-color: rgba(196, 167, 255, 0.65);
+  background: linear-gradient(165deg, rgba(46, 30, 88, 0.92), rgba(22, 15, 44, 0.98));
+}
+
+.bingo-pub-card.is-speaking {
+  border-color: var(--bingo-cyan);
+  box-shadow: 0 0 0 1px rgba(94, 234, 212, 0.35), 0 10px 24px -10px rgba(94, 234, 212, 0.35);
+}
+
+.bingo-pub-card.is-pending {
+  opacity: 0.72;
+  border-style: dashed;
+  background: rgba(17, 11, 34, 0.55);
+}
+
+.bingo-pub-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 850;
+  color: #fff;
+}
+
+.bingo-avatar-mini {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #c4a7ff, #7c4dff);
+  color: #130b26;
+  font-size: 0.8rem;
+  font-weight: 900;
+  flex-shrink: 0;
+}
+
+.bingo-pub-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.bingo-pub-clues {
+  display: grid;
+  gap: 7px;
+}
+
+.bingo-pub-clue {
+  padding: 9px 12px;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-left: 4px solid var(--bingo-accent);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+/* ---------- Extra Hints (Luật 7) ---------- */
+.bingo-extra-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.bingo-extra-head h3 { margin: 0; }
+
+.bingo-extra-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.bingo-extra-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(251, 191, 36, 0.38);
+  background: linear-gradient(155deg, rgba(251, 191, 36, 0.12), rgba(20, 14, 41, 0.92));
+  color: #fff;
+  font-weight: 650;
+  animation: bingo-rise-in 260ms ease;
+}
+
+.bingo-extra-item span {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: var(--bingo-gold);
+  color: #1c1205;
+  font-weight: 900;
+  font-size: 0.85rem;
+}
+
+/* ---------- BINGO Guess Arena ---------- */
+.bingo-guess-arena {
+  border-color: rgba(196, 167, 255, 0.5);
+  background:
+    radial-gradient(circle at 10% 0%, rgba(124, 77, 255, 0.24), transparent 50%),
+    linear-gradient(165deg, rgba(39, 25, 76, 0.95), rgba(18, 12, 37, 0.98));
+}
+
+.bingo-status-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 12px 0;
+}
+
+.bingo-status-pill {
+  padding: 6px 11px;
+  border: 1px solid var(--bingo-edge);
+  background: rgba(14, 9, 29, 0.72);
+  border-radius: 999px;
+  font-size: 0.78rem;
+  color: #fff;
+}
+
+.bingo-status-pill.locked {
+  border-color: rgba(251, 113, 133, 0.55);
+  background: rgba(251, 113, 133, 0.14);
+  color: #fecdd3;
+}
+
+.bingo-status-pill.exhausted { opacity: 0.5; }
+
+.bingo-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 10px;
+}
+
+.bingo-pip {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #5eead4, #c4a7ff);
+  box-shadow: 0 0 10px rgba(196, 167, 255, 0.7);
+  transition: transform 200ms ease, opacity 200ms ease;
+}
+
+.bingo-pip.used {
+  background: transparent;
+  border: 2px solid rgba(255, 255, 255, 0.32);
+  box-shadow: none;
+}
+
+.bingo-guess-box { display: grid; gap: 12px; }
+.bingo-pending-guess {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 14px;
+  border: 1px solid rgba(196, 167, 255, 0.45);
+  border-radius: 14px;
+  background: rgba(196, 167, 255, 0.09);
+}
+.bingo-pending-guess h4,
+.bingo-pending-guess p { margin: 0; }
+.bingo-guess-input-row { display: flex; gap: 10px; align-items: stretch; }
+.bingo-guess-input-row input { flex: 1; min-width: 0; font-size: 1.02rem; }
+.bingo-guess-btn {
+  min-width: 120px;
+  font-size: 1.02rem !important;
+  letter-spacing: 0.05em !important;
+}
+
+.bingo-guess-log {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.bingo-guess-log li {
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 0.9rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  animation: bingo-rise-in 220ms ease;
+}
+
+.bingo-guess-log li.correct { border-left: 4px solid var(--bingo-truth); background: rgba(52, 211, 153, 0.14); }
+.bingo-guess-log li.wrong { border-left: 4px solid var(--bingo-fake); background: rgba(251, 113, 133, 0.09); }
+
+/* ---------- Personal Phone Notepad ---------- */
+.bingo-notepad textarea {
+  min-height: 105px;
+  line-height: 1.55;
+}
+
+/* ---------- Host Secret Card ---------- */
+.bingo-host-secret {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: linear-gradient(155deg, rgba(50, 34, 80, 0.92), rgba(24, 15, 44, 0.96));
+}
+
+.bingo-host-secret-answer {
+  font-size: 1.45rem;
+  font-weight: 900;
+  color: var(--bingo-gold);
+  margin: 8px 0;
+}
+
+/* ---------- Ended Screen & Victory Celebration ---------- */
+.bingo-ended-hero {
+  text-align: center;
+  padding: 28px 20px;
+  border-radius: 22px;
+  border: 1.5px solid var(--bingo-edge-strong);
+  background:
+    radial-gradient(circle at 50% 18%, rgba(196, 167, 255, 0.28), transparent 55%),
+    linear-gradient(165deg, rgba(42, 25, 84, 0.96), rgba(16, 10, 33, 0.98));
+  box-shadow: 0 20px 44px -14px rgba(124, 77, 255, 0.55);
+  animation: bingo-rise-in 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.bingo-ended-trophy {
+  display: inline-grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 8px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(196, 167, 255, 0.25));
+  border: 1.5px solid rgba(251, 191, 36, 0.55);
+  animation: bingo-float 3s ease-in-out infinite;
+}
+
+.bingo-ended-hero h2 {
+  margin: 8px 0 10px;
+  color: #fff;
+  font-size: clamp(1.55rem, 5vw, 2.3rem);
+}
+
+.bingo-ended-keyword {
+  display: inline-block;
+  margin: 8px 0;
+  padding: 12px 22px;
+  border-radius: 16px;
+  border: 1.5px solid var(--bingo-accent);
+  background: rgba(14, 9, 29, 0.9);
+  color: var(--bingo-cyan);
+  font-size: clamp(1.3rem, 4.2vw, 1.9rem);
+  font-weight: 900;
+  box-shadow: 0 8px 24px -8px rgba(94, 234, 212, 0.4);
+}
+
+.bingo-reward-box {
+  padding: 18px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(251, 191, 36, 0.48);
+  background: linear-gradient(160deg, rgba(251, 191, 36, 0.12), rgba(24, 16, 48, 0.94));
+  display: grid;
+  gap: 12px;
+}
+
+.bingo-reward-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.bingo-reward-chips button {
+  padding: 9px 12px;
+  min-height: 42px;
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  background: rgba(14, 9, 29, 0.8);
+  color: #fff;
+  border-radius: 12px;
+  text-align: left;
+  font-size: 0.84rem;
+  transition: border-color 140ms ease, background 140ms ease, transform 130ms ease;
+}
+.bingo-reward-chips button:hover {
+  border-color: var(--bingo-gold);
+  background: rgba(251, 191, 36, 0.16);
+  transform: translateY(-1px);
+}
+
+.bingo-reveal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.bingo-reveal-card {
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--bingo-edge);
+  background: rgba(14, 9, 29, 0.72);
+  display: grid;
+  gap: 8px;
+}
+
+.bingo-reveal-card h4 { margin: 0; color: #fff; display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.bingo-reveal-hint { padding: 9px 11px; border-radius: 11px; background: rgba(255, 255, 255, 0.05); display: grid; gap: 3px; }
+.bingo-reveal-hint small { color: var(--bingo-muted); }
+
+/* ---------- Secret Flip Card (Bingo) ---------- */
+.private-card-bingo-front-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(16, 10, 34, 0.35), rgba(14, 9, 29, 0.15) 45%, rgba(14, 9, 29, 0.94));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 16px;
+  pointer-events: none;
+}
+
+.private-card-bingo-pill {
+  align-self: flex-start;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(19, 12, 39, 0.85);
+  border: 1px solid rgba(196, 167, 255, 0.55);
+  color: #e9d5ff;
+  font-size: 0.72rem;
+  font-weight: 850;
+  letter-spacing: 0.08em;
+}
+
+.private-card-bingo {
+  background:
+    radial-gradient(circle at 85% 15%, rgba(94, 234, 212, 0.18), transparent 45%),
+    radial-gradient(circle at 15% 85%, rgba(196, 167, 255, 0.2), transparent 50%),
+    linear-gradient(160deg, #271a4a 0%, #130c28 100%);
+  padding: 0;
+  border: 2px solid rgba(196, 167, 255, 0.55);
+  border-radius: 22px;
+}
+
+.private-card-bingo .private-card-copy {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 22px 18px;
+}
+
+.private-card-bingo h2 {
+  color: #e9d5ff;
+  font-size: 1.28rem;
+  letter-spacing: 0.02em;
+}
+
+.private-card-bingo-hints {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+}
+
+.private-card-bingo-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px;
+  border: 1.5px solid rgba(196, 167, 255, 0.45);
+  background: linear-gradient(155deg, rgba(25, 17, 49, 0.96), rgba(14, 9, 29, 0.98));
+  border-radius: 14px;
+  color: #fff;
+  font-weight: 800;
+  font-size: 1.02rem;
+  line-height: 1.35;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow-wrap: anywhere;
+}
+
+.private-card-bingo-item span {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #d7c3ff, #9b6dff);
+  color: #130b26;
+  font-size: 0.84rem;
+  font-weight: 900;
+}
+
+.bingo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+@media (max-width: 720px) {
+  body[data-game=bingo] .online-room {
+    margin: 14px auto 32px;
+  }
+  .bingo-setup-tabs {
+    grid-template-columns: 1fr;
+  }
+  .bingo-ai-controls {
+    grid-template-columns: 1fr;
+  }
+  .bingo-online-setup .bingo-online-setup-grid { grid-template-columns: 1fr; }
+  .bingo-guess-input-row {
+    flex-direction: column;
+  }
+  .bingo-step {
+    font-size: 0.67rem;
+    padding: 6px 4px;
+  }
+  .bingo-section-block {
+    padding: 15px;
+    border-radius: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bingo-ai-box,
+  .bingo-review-box,
+  .bingo-board-card,
+  .bingo-section-block,
+  .bingo-pub-card,
+  .bingo-extra-item,
+  .bingo-guess-log li,
+  .bingo-ended-hero {
+    animation: none;
+  }
+  .bingo-live-dot,
+  .bingo-my-turn,
+  .bingo-ended-trophy {
+    animation: none;
+  }
+}

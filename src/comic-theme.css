@@ -106,6 +106,37 @@ body .catalog-spy {
   --comic-panel: var(--spy-panel);
   --comic-muted: #f1dfcb;
 }
+body .catalog-bingo {
+  --card-accent: #c4a7ff;
+  --comic-panel: #241b3d;
+  --comic-muted: #eadfff;
+  border-color: #6f5a9e;
+}
+body .catalog-bingo .game-art {
+  background: #171128;
+}
+body .catalog-bingo .catalog-cover {
+  object-position: center 50%;
+  filter: saturate(.92) contrast(1.06);
+}
+body .catalog-bingo .tag-light {
+  background: #c4a7ff;
+  color: #1a102d;
+  border-color: #1a102d;
+}
+body[data-game=bingo] {
+  --lime: #c4a7ff;
+  --comic-bg: #171128;
+  --panel: #241b3d;
+  --border: #6f5a9e;
+  --muted: #eadfff;
+  --comic-input: #2d2446;
+  --comic-accent: #c4a7ff;
+  --comic-panel: #241b3d;
+  --comic-edge: #6f5a9e;
+  --comic-muted: #eadfff;
+  background-color: #171128;
+}
 body .catalog-card {
   border-color: color-mix(in srgb, var(--card-accent) 60%, #0c1524);
 }
