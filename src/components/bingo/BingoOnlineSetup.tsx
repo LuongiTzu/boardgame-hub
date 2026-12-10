@@ -1,3 +1,4 @@
+import { BingoHintEditor } from './BingoHintEditor';
 import { useState } from 'react';
 import { CheckCircle2, LoaderCircle, PencilLine, Sparkles } from 'lucide-react';
 import { canStartBingoOnline, cleanBingoSetup, type BingoSetup } from '../../../shared/games/bingo';
@@ -37,6 +38,7 @@ export function BingoOnlineSetup({
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState('');
+  const [editingHint, setEditingHint] = useState<number>();
   const [draftApproved, setDraftApproved] = useState(false);
 
   const invalidateAiProposal = (values: Partial<BingoSetup> = {}) => {
@@ -297,7 +299,7 @@ export function BingoOnlineSetup({
                       <article className="bingo-hint-preview-card" key={index}>
                         <h4>Tổ hợp {index + 1}{player ? ` · ${player.name}` : ''}</h4>
                         {[index * 2, index * 2 + 1].map(i => <div key={i} className="bingo-reviewed-clue">
-                          <strong>{setup.hints[i]}</strong>
+                          <button type="button" className="bingo-edit-clue" aria-label={`Sửa gợi ý ${i + 1}: ${setup.hints[i]}`} disabled={blocked} onClick={() => setEditingHint(i)}>{setup.hints[i]}</button>
                           {setup.hintDetails?.[i]?.explanation && <details>
                             <summary>Giải thích</summary>
                             <p>{setup.hintDetails[i].explanation}</p>
@@ -351,6 +353,18 @@ export function BingoOnlineSetup({
       {tab !== 'manual' && !draftApproved && playerCount >= 4 && !validationError && (
         <p className="small-note">Nhấn “Duyệt đề này” ở trên trước khi Chốt tạo & chia thẻ chính thức.</p>
       )}
+
+      {editingHint !== undefined && <BingoHintEditor index={editingHint} setup={currentSetup}
+        onClose={() => setEditingHint(undefined)}
+        onSave={hint => {
+          onChange({ ...currentSetup,
+            hints: setup.hints.map((text, i) => i === editingHint ? hint.text : text),
+            hintDetails: setup.hints.map((text, i) => i === editingHint ? hint : setup.hintDetails?.[i] ?? { text }),
+            riskReview: undefined,
+          });
+          setDraftApproved(false);
+          setEditingHint(undefined);
+        }} />}
 
       <div className="mod-actions">
         <Button disabled={!canSubmitStart} onClick={() => onStart(cleanBingoSetup(currentSetup))}>

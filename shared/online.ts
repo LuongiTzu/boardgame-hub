@@ -351,7 +351,6 @@ export function applyOnlineCommand(original: OnlineGame, playerId: string, cmd: 
       requireThat(game.bingo && game.bingo.phase === 'publications', 'Chưa đến lượt công bố gợi ý.');
       const currentSpeaker = currentBingoSpeakerId(game.bingo);
       const targetId = actor.host ? (cmd.bingoPlayerId ?? currentSpeaker) : actor.id;
-      requireThat(currentSpeaker === targetId, 'Chưa đến lượt công bố của bạn.');
       const player = game.bingo.players.find(item => item.id === targetId);
       requireThat(player, 'Chọn người chơi để công bố.');
       requireThat(!game.bingo.publications.some(item => item.playerId === player.id), 'Người chơi này đã công bố gợi ý trong ván.');
@@ -592,7 +591,6 @@ export function onlineView(game: OnlineGame, id: string, online: Set<string>): O
     extraTotal: game.bingo.extras.length,
     extraIndex: game.bingo.extraIndex,
     revealedExtras: game.bingo.extras.slice(0, game.bingo.extraIndex).map(publicText),
-    speakerId: currentBingoSpeakerId(game.bingo),
     publications: game.bingo.publications.map(item => ({
       playerId: item.playerId,
       playerName: item.playerName,

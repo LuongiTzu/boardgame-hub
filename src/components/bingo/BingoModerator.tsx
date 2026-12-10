@@ -75,7 +75,7 @@ export function BingoModerator() {
   };
   const publish = () => {
     if (!game) return;
-    const player = game.players.find(item => item.id === currentBingoSpeakerId(game));
+    const player = game.players.find(item => item.id === (selectedPlayer || currentBingoSpeakerId(game)));
     if (!player) return;
     if (fakeIndex !== undefined && !fakeText.trim()) {
       setError('Nhập gợi ý giả trước khi công bố.');
@@ -150,7 +150,9 @@ export function BingoModerator() {
       </section>}
       {game.phase === 'publications' && <section className="bingo-section">
         <h3>Công bố lượt tiếp theo</h3>
-        <div className="bingo-publish-grid"><label>Người công bố <strong>{game.players.find(player => player.id === currentBingoSpeakerId(game))?.name}</strong></label>
+        <div className="bingo-publish-grid"><label>Người công bố<select value={selectedPlayer || currentBingoSpeakerId(game) || ''} onChange={event => setSelectedPlayer(event.target.value)}>
+          {game.players.filter(player => !game.publications.some(item => item.playerId === player.id)).map(player => <option key={player.id} value={player.id}>{player.name}</option>)}
+        </select></label>
           <label>Cách công bố<select value={fakeIndex === undefined ? 'truth' : String(fakeIndex)} onChange={e => setFakeIndex(e.target.value === 'truth' ? undefined : e.target.value === '0' ? 0 : 1)}><option value="truth">Nói thật cả 2</option><option value="0">Giữ gợi ý 2 · Bịa gợi ý 1</option><option value="1">Giữ gợi ý 1 · Bịa gợi ý 2</option></select></label>
           {fakeIndex !== undefined && <label>Gợi ý giả<textarea rows={2} value={fakeText} onChange={e => setFakeText(e.target.value)} placeholder="Viết gợi ý giả có vẻ hợp lý" /></label>}
         </div><Button onClick={publish}>Công bố 2 gợi ý</Button>

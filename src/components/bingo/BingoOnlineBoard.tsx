@@ -23,8 +23,8 @@ export function BingoOnlineBoard({
   const isHost = room.me.host;
   const meBingo = bingo.players.find(player => player.id === room.me.id);
   const myHints = room.secret?.hints;
-  const speaker = bingo.players.find(player => player.id === bingo.speakerId);
-  const isMyTurnToPublish = !isHost && bingo.phase === 'publications' && bingo.speakerId === room.me.id && !meBingo?.published;
+  const [hostPublishPlayer, setHostPublishPlayer] = useState('');
+  const isMyTurnToPublish = !isHost && bingo.phase === 'publications' && !meBingo?.published;
 
   // Player publish form state
   const [fakeIndex, setFakeIndex] = useState<'truth' | '0' | '1'>('truth');
@@ -83,7 +83,7 @@ export function BingoOnlineBoard({
     );
   }
 
-  const effectiveHostPublishPlayer = bingo.speakerId || '';
+  const effectiveHostPublishPlayer = bingo.players.find(player => !player.published && player.id === hostPublishPlayer)?.id ?? bingo.players.find(player => !player.published)?.id ?? '';
   const winnerPlayer = bingo.players.find(player => player.id === bingo.winnerId);
   const pendingGuess = room.hostBingo?.pendingGuess;
   const verdictLabels: Record<BingoGuessVerdict, string> = {
@@ -281,11 +281,7 @@ export function BingoOnlineBoard({
             Lượt công bố gợi ý · {bingo.publications.length}/{bingo.players.length}
           </h3>
           <p>
-            {speaker
-              ? speaker.id === room.me.id
-                ? 'Đến lượt bạn. Giữ cả hai gợi ý hoặc thay một gợi ý.'
-                : `Đang đến lượt ${speaker.name} công bố.`
-              : 'Mọi người đã công bố xong.'}
+            {meBingo?.published ? 'Bạn đã công bố. Chờ mọi người gửi đủ để mở BINGO.' : 'Mọi người có thể gửi ngay khi sẵn sàng.'}
           </p>
 
           {isMyTurnToPublish && myHints && (
@@ -325,7 +321,10 @@ export function BingoOnlineBoard({
               <div className="bingo-publish-grid">
                 <label>
                   Người công bố
-                  <strong>{speaker?.name}</strong>
+                  <select value={effectiveHostPublishPlayer} onChange={event => setHostPublishPlayer(event.target.value)}>
+                    {bingo.players.filter(player => !player.published).map(player =>
+                      <option key={player.id} value={player.id}>{player.name}</option>)}
+                  </select>
                 </label>
                 <label>
                   Cách công bố
@@ -373,18 +372,16 @@ export function BingoOnlineBoard({
           <div className="bingo-pub-grid">
             {bingo.players.map(player => {
               const pub = bingo.publications.find(item => item.playerId === player.id);
-              const speaking = player.id === bingo.speakerId && bingo.phase === 'publications';
               if (!pub) {
                 return (
-                  <article key={player.id} className={`bingo-pub-card is-pending ${speaking ? 'is-speaking' : ''}`}>
+                  <article key={player.id} className="bingo-pub-card is-pending">
                     <div className="bingo-pub-card-head">
                       <span className="bingo-pub-person">
                         <BingoAvatar id={player.avatarId} name={player.name}/>
                         <span>{player.name}{player.id === room.me.id ? ' (bạn)' : ''}</span>
                       </span>
                       <span className="bingo-badge">
-                        {speaking && <span className="bingo-live-dot" aria-hidden="true" />}
-                        {speaking ? 'Đang lượt' : 'Chờ lượt'}
+                        Chưa gửi
                       </span>
                     </div>
                     <p className="small-note" style={{ margin: 0 }}>Chưa công bố 2 gợi ý…</p>

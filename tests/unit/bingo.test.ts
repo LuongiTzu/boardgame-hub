@@ -155,17 +155,19 @@ describe('Bingo Thật Hay Xạo', () => {
     for (const pid of ['p1', 'p2', 'p3', 'p4']) game = cmd(game, pid, { type: 'seen' });
     game = cmd(game, 'host', { type: 'next' });
     expect(game.phase).toBe('publications');
-    expect(onlineView(game, 'p1', new Set()).bingo?.speakerId).toBe('p1');
+    expect(onlineView(game, 'p1', new Set()).bingo?.speakerId).toBeUndefined();
 
     // Out-of-turn player cannot publish; cannot BINGO before all publish
-    expect(() => cmd(game, 'p2', { type: 'bingo-publish' })).toThrow('Chưa đến lượt');
+    const outOfOrder = cmd(game, 'p2', { type: 'bingo-publish' });
+    expect(outOfOrder.bingo?.publications[0].playerId).toBe('p2');
+    expect(() => cmd(outOfOrder, 'p2', { type: 'bingo-publish' })).toThrow('đã công bố');
     expect(() => cmd(game, 'p1', { type: 'bingo-guess', text: setup.keyword })).toThrow('sau khi tất cả công bố');
 
     game = cmd(game, 'p1', { type: 'bingo-publish', bingoFakeIndex: 1, text: 'Có màu tím' });
     const p2MidView = onlineView(game, 'p2', new Set());
     // Must NOT leak whether p1 lied or which clue was fake
     expect(p2MidView.bingo?.publications[0].fakeIndex).toBeUndefined();
-    expect(p2MidView.bingo?.speakerId).toBe('p2');
+    expect(p2MidView.bingo?.speakerId).toBeUndefined();
 
     game = cmd(game, 'p2', { type: 'bingo-publish' });
     game = cmd(game, 'p3', { type: 'bingo-publish', bingoFakeIndex: 0, text: 'Làm bằng gỗ' });

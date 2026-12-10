@@ -167,7 +167,7 @@ test('Bingo multiplayer (5 players + 1 moderator)', async ({ browser, baseURL },
     expect((await room(players[1])).bingo?.publications[0].fakeIndex).toBeUndefined();
 
     // Remaining players publish truthfully
-    for (const player of players.slice(1)) {
+    for (const player of players.slice(1).reverse()) {
       await player.page.getByRole('button', { name: 'Công bố 2 gợi ý', exact: true }).click();
       await pause(player.page);
     }
@@ -177,7 +177,7 @@ test('Bingo multiplayer (5 players + 1 moderator)', async ({ browser, baseURL },
       await expect(host.page.locator('.bingo-pub-card').filter({ hasText: player.session.name })
         .getByRole('img', { name: `Avatar của ${player.session.name}`, exact: true })).toHaveAttribute('src', chosenAvatars[index].src);
     }
-    expect((await room(host)).bingo?.publications.map(entry => entry.playerId)).toEqual(players.map(player => player.session.playerId));
+    expect((await room(host)).bingo?.publications.map(entry => entry.playerId)).toEqual([players[0], ...players.slice(1).reverse()].map(player => player.session.playerId));
 
     // Host opens extra hint -> visible on players' phones
     const bingoPanel = host.page.locator('.bingo-online-panel');
