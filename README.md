@@ -4,6 +4,21 @@ PWA tiếng Việt hỗ trợ nhiều board game trên điện thoại. Luồng 
 
 ## Game và chế độ
 
+**Ai đỉnh nhất???** là giải loại trực tiếp trên trình duyệt. Chọn game ở thư viện, tạo phòng và chia sẻ link hoặc QR. Quản trò có thể thi chung hoặc chỉ điều hành. Trong sảnh, đặt số vòng, trò chơi, độ khó, thời hạn và số người bị loại. Phòng tự chốt khi đủ suất hoặc hết giờ, hiển thị kết quả 5 giây và đếm ngược 3 giây vào vòng tiếp theo. Quản trò vẫn có thể tạm dừng sau khi bị loại.
+
+| Trò chơi | Dễ | Trung bình | Khó |
+| --- | --- | --- | --- |
+| Ghép Tranh | 5×5 | 6×6 | 7×7 |
+| Xếp Gạch | 15 hàng | 20 hàng | 25 hàng |
+| Rót Nước | 6 màu | 8 màu | 10 màu |
+| Lật Thẻ | 12 cặp | 16 cặp | 20 cặp |
+
+Chỉ người hoàn thành đúng hạn mới đi tiếp. Nếu một vòng kết thúc sớm với ít người hơn dự kiến, phòng tính lại số suất của vòng sau. Một người còn lại sẽ vô địch; nếu không ai hoàn thành thì giải kết thúc không có người thắng. Khi mất mạng, dùng đúng phiên trên thiết bị hoặc mã khôi phục riêng để nhận lại trạng thái đã xác nhận.
+
+Quản trò có thể mở **Kết nối của phòng** để xem số lượt xác nhận do trình duyệt đo, số lượt trên 500 ms, số lần kết nối lại và lỗi xử lý. Các số liệu này chỉ phục vụ chẩn đoán.
+
+Phòng giải dùng Durable Object `EliminationRoom` với migration `v2` trong cấu hình API. Khi phát hành, triển khai Worker trước rồi mới cập nhật Pages. Chạy `npm.cmd run dev` để thử tại máy. Từ cửa sổ PowerShell khác, chạy `node scripts/arena-table.mjs` để kiểm tra 20 ghế thi, cấp suất và khôi phục bàn qua WebSocket. Đặt `TABLE_SEATS=30` và `MIXED_TABLE=1` trong môi trường rồi chạy `node --experimental-strip-types scripts/arena-table.mjs` để thử bốn game mức Khó. Bài thử độ bền dùng `SOAK_SECONDS=1800`, `HOST_PLAYS=0` với 20 người và một quản trò chỉ xem.
+
 | Game | Chế độ quản trò | Chế độ nhiều người chơi |
 | --- | --- | --- |
 | Ma Sói | Chọn số người, cấu hình vai theo ba phe, ghi vai và dùng kỹ năng trong cùng lượt đêm đầu, điều hành đêm/ngày, biểu quyết, tính thắng và lưu ván trên máy | Đủ bộ vai của chế độ quản trò, chia vai ngẫu nhiên, thẻ riêng, kỹ năng và phiếu trên máy người chơi, quản trò chốt lượt |
@@ -56,7 +71,7 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-Mở **http://127.0.0.1:5173**. Vite chạy ở 5173; API/SQLite local ở 8787. Không cần tài khoản Cloudflare để chạy local. Mỗi người thử chơi phải dùng một browser profile hoặc phiên ẩn danh độc lập: một trình duyệt lưu một danh tính cho mỗi phòng. Mở thêm tab cùng phiên sẽ thay thế kết nối cũ.
+Mở **http://127.0.0.1:5173**. Vite chạy ở 5173; API/SQLite local ở 8791. Không cần tài khoản Cloudflare để chạy local. Mỗi người thử chơi phải dùng một browser profile hoặc phiên ẩn danh độc lập: một trình duyệt lưu một danh tính cho mỗi phòng. Mở thêm tab cùng phiên sẽ thay thế kết nối cũ.
 
 ```powershell
 npm.cmd run check

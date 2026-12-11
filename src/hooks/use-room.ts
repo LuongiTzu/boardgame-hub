@@ -58,6 +58,7 @@ export function useRoom<V extends RoomView | OnlineView = RoomView, C extends Co
         };
         ws.onclose = event => {
           if (stopped || thisGeneration !== generation) return;
+          if (event.code === 4004 && event.reason === 'Quản trò đã đóng phòng.') window.dispatchEvent(new CustomEvent('room-closed', { detail: session.code }));
           if (event.code === 4001 || event.code === 4004) { locked = true; setStatus('invalid'); setError(event.reason); }
           else if (event.code === 4002) { locked = true; setStatus('elsewhere'); setError('Phòng đã được mở ở tab khác. Đóng tab đó rồi tải lại nếu muốn chơi tại đây.'); }
           else { setStatus('offline'); reconnect(); }
@@ -65,6 +66,7 @@ export function useRoom<V extends RoomView | OnlineView = RoomView, C extends Co
         ws.onerror = () => ws.close();
       } catch (e) {
         if (stopped || thisGeneration !== generation) return;
+        if (e instanceof ApiError && e.status === 404) window.dispatchEvent(new CustomEvent('room-closed', { detail: session.code }));
         if (e instanceof ApiError && [401, 404].includes(e.status)) { locked = true; setStatus('invalid'); setError(e.message); }
         else { setStatus('offline'); reconnect(); }
       }

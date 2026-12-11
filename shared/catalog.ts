@@ -1,4 +1,4 @@
-export type GameId = 'werewolf' | 'spy' | 'bingo';
+export type GameId = 'werewolf' | 'spy' | 'bingo' | 'arena';
 export type PlayMode = 'moderator' | 'multiplayer';
 export type GameDefinition = {
   id: GameId;
@@ -14,6 +14,7 @@ export const games: readonly GameDefinition[] = [
     description: 'Những vai bí mật, những cuộc tranh luận và một ngôi làng đầy nghi ngờ.', multiplayer: 'available' },
   { id: 'spy', name: 'Kẻ gián điệp', tagline: 'Có một bí mật giữa chúng ta.',
     description: 'Nhận từ bí mật, đưa gợi ý và tìm người đang trà trộn. Quản trò chia vai, điều hành lượt và tính điểm cho cả nhóm.', multiplayer: 'available' },
+  { id: 'arena', name: 'Ai đỉnh nhất???', tagline: 'Giành suất về đích', description: 'Thi giải đố qua nhiều vòng. Về đích trước khi hết suất để trở thành người cuối cùng.', multiplayer: 'available' },
   { id: 'bingo', name: 'Bingo – Thật hay Xạo', tagline: 'Thông tin có thể là bẫy.',
     description: 'Nhận hai manh mối, nói thật hoặc thay một gợi ý bằng lời bịa để đánh lạc hướng. Chơi bằng nhiều thiết bị và đoán ra từ khóa trước.', multiplayer: 'available' },
 ];

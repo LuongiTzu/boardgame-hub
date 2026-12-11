@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { body, hash, json, nickname, secret } from './room-http';
 import { newGame } from '../shared/game';
 import type { BingoPendingGuess } from '../shared/games/bingo';
 import { newOnlineGame } from '../shared/online';
@@ -7,7 +8,10 @@ import { onlineSelection } from '../shared/catalog';
 import { generateProjectSpyWords, SpyAIError, type GeminiEnv } from './spy-words';
 import { BingoAIError, evaluateProjectBingoGuess, generateProjectBingoProposal } from './bingo-puzzle';
 
+import { EliminationRoom } from './arena-room';
+export { EliminationRoom };
 interface Env extends GeminiEnv {
+  ARENAS: DurableObjectNamespace<EliminationRoom>;
   ROOMS: DurableObjectNamespace<GameRoom>;
   ENTRY_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
   AI_LIMITER: { limit(options: { key: string }): Promise<{ success: boolean }> };
@@ -18,33 +22,8 @@ type Attachment = { playerId: string; tokenHash: string; lastSeen: number };
 type Ticket = Attachment & { expiresAt: number };
 const ROOM_TTL = 30 * 24 * 60 * 60 * 1000;
 const HEARTBEAT_TIMEOUT = 45_000;
-const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
-function secret() { return [...crypto.getRandomValues(new Uint8Array(32))].map(n => n.toString(16).padStart(2, '0')).join(''); }
-async function hash(value: string) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)))].map(n => n.toString(16).padStart(2, '0')).join(''); }
+
 function code() { const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(8))].map(n => alphabet[n % 32]).join(''); }
-function nickname(value: unknown) {
-  if (typeof value !== 'string') throw new Error('Hãy nhập tên của bạn.');
-  const name = value.trim().replace(/\s+/g, ' ');
-  if (name.length < 2 || name.length > 24 || /[\u0000-\u001f\u007f]/.test(name)) throw new Error('Tên cần từ 2 đến 24 ký tự.');
-  return name;
-}
-async function body(request: Request, maxBytes = 8192): Promise<Record<string, unknown>> {
-  // Read incrementally: do not trust Content-Length or buffer an unbounded body.
-  const reader = request.body?.getReader();
-  if (!reader) throw new Error('Thiếu dữ liệu yêu cầu.');
-  let total = 0; const chunks: Uint8Array[] = [];
-  while (true) {
-    const { done, value } = await reader.read(); if (done) break;
-    total += value.byteLength;
-    if (total > maxBytes) { await reader.cancel(); throw new Error('Yêu cầu quá lớn.'); }
-    chunks.push(value);
-  }
-  const bytes = new Uint8Array(total); let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-  const parsed: unknown = JSON.parse(new TextDecoder().decode(bytes));
-  if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') throw new Error('Dữ liệu không hợp lệ.');
-  return parsed as Record<string, unknown>;
-}
 function allowedOrigin(request: Request) {
   const origin = request.headers.get('Origin');
   if (!origin) return true;
@@ -73,18 +52,24 @@ export default {
         catch (error) { return json({ error: error instanceof BingoAIError ? error.message : 'Không tạo được bộ đề Bingo.' }, error instanceof BingoAIError ? error.status : 502); }
       }
       if (request.method === 'POST' && (url.pathname === '/api/rooms' || /\/(join|recover|ticket)$/.test(url.pathname))) {
-        const { success } = await env.ENTRY_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'local' });
+        const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+        // Reconnects by seated players use a separate budget from admissions on shared Wi-Fi.
+        const entryKey = url.pathname.startsWith('/api/arena/') ? (url.pathname.endsWith('/ticket') ? 'arena-session:' : 'arena-entry:') + ip : ip;
+        const { success } = await env.ENTRY_LIMITER.limit({ key: entryKey });
         if (!success) return json({ error: 'Bạn thao tác quá nhanh. Hãy thử lại sau một phút.' }, 429);
       }
+      const arenaRoute = url.pathname.match(/^\/api\/arena\/([A-Z2-9]{8})\/(join|recover|ticket|ws|exit)$/);
+      if (arenaRoute) return env.ARENAS.get(env.ARENAS.idFromName(arenaRoute[1])).fetch(request);
       if (url.pathname === '/api/rooms' && request.method === 'POST') {
         const input = await body(request); const name = nickname(input.name);
         const selection = onlineSelection(input);
         const roomCode = code();
+        if(selection.gameId==='arena') return env.ARENAS.get(env.ARENAS.idFromName(roomCode)).fetch(new Request(url.origin+'/internal/create',{method:'POST',body:JSON.stringify({name,code:roomCode})}));
         return env.ROOMS.get(env.ROOMS.idFromName(roomCode)).fetch(new Request(`${url.origin}/internal/create`, {
           method: 'POST', body: JSON.stringify({ name, code: roomCode, ...selection, protocol: input.protocol }),
         }));
       }
-      const match = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{8})(?:\/(join|recover|ticket|ws|command))?$/);
+      const match = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{8})(?:\/(join|recover|ticket|ws|command|exit))?$/);
       if (!match) return json({ error: 'Đường dẫn không tồn tại.' }, 404);
       return env.ROOMS.get(env.ROOMS.idFromName(match[1])).fetch(request);
     } catch (error) {
@@ -241,6 +226,15 @@ export class GameRoom extends DurableObject<Env> {
     }
     const auth = await this.authenticate(request);
     if (!auth) return json({ error: 'Phiên không hợp lệ. Hãy khôi phục bằng mã riêng của bạn.' }, 401);
+    if (path === 'exit' && request.method === 'POST') {
+      if (!this.data.game.players.some(p => p.id === auth.playerId && p.host)) return json({ closed: false });
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+      this.data = undefined;
+      this.tickets.clear();
+      for (const ws of this.sockets()) ws.close(4004, 'Quản trò đã đóng phòng.');
+      return json({ closed: true });
+    }
     if (path === 'ticket' && request.method === 'POST') {
       for (const [key, ticket] of this.tickets) if (ticket.expiresAt <= Date.now() || ticket.playerId === auth.playerId) this.tickets.delete(key);
       const ticket = secret(); this.tickets.set(ticket, { ...auth, lastSeen: Date.now(), expiresAt: Date.now() + 30_000 });

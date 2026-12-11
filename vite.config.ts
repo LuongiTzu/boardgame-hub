@@ -20,11 +20,11 @@ export default defineConfig({
         { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     },
-    workbox: { navigateFallbackDenylist: [/^\/api\//], globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'], globIgnores: ['**/role-atlas.png', '**/meme/**'], cleanupOutdatedCaches: true },
+    workbox: { navigateFallbackDenylist: [/^\/api\//], globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'], globIgnores: ['**/role-atlas.png', '**/meme/**', '**/ArenaRoom-*'], cleanupOutdatedCaches: true },
   })],
   server: {
     watch: { ignored: ['**/test-results-multiplayer/**'] },
     fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/.dev.vars*'] },
-    proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },
+    proxy: { '/api': { target: 'http://127.0.0.1:8791', ws: true } },
   },
 });

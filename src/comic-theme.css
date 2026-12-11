@@ -137,6 +137,25 @@ body[data-game=bingo] {
   --comic-muted: #eadfff;
   background-color: #171128;
 }
+body .catalog-arena {
+  --card-accent: #ff79bd;
+  --comic-panel: #321d3c;
+  --comic-muted: #f4ddeb;
+}
+body .catalog-arena .game-art { background: #29152f; }
+body[data-game=arena] {
+  --lime: #ff79bd;
+  --comic-bg: #1b1025;
+  --panel: #321d3c;
+  --border: #9d5788;
+  --muted: #f4ddeb;
+  --comic-input: #25152e;
+  --comic-accent: #ff79bd;
+  --comic-panel: #321d3c;
+  --comic-edge: #9d5788;
+  --comic-muted: #f4ddeb;
+  background-color: var(--comic-bg);
+}
 body .catalog-card {
   border-color: color-mix(in srgb, var(--card-accent) 60%, #0c1524);
 }

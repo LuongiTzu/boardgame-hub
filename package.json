@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "concurrently -k -n API,WEB \"npm:dev:api\" \"npm:dev:web\"",
     "dev:web": "vite --host 127.0.0.1 --strictPort",
-    "dev:api": "wrangler dev --config wrangler.api.jsonc --port 8787",
+    "dev:api": "wrangler dev --config wrangler.api.jsonc --port 8791",
     "preview:cloudflare": "concurrently -k -n API,PAGES \"npm:dev:api\" \"wrangler pages dev dist --port 8788\"",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
     "test": "vitest run",

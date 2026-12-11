@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { QRCodeSVG } from 'qrcode.react';
 import { CircleHelp, Copy, Dice5, Download, Eye, EyeOff, History, Home, LoaderCircle, LockKeyhole, LogOut, Minus, Moon, Pause, Play, Plus, Radio, RotateCcw, Shield, Skull, Sparkles, Sun, Timer, Users, WifiOff, X } from 'lucide-react';
@@ -7,10 +7,11 @@ import { GameHub } from './components/GameHub';
 import { OnlineRoom } from './components/online/OnlineRoom';
 import { gameById, type GameDefinition } from '../shared/catalog';
 import { db, type HistoryItem, type LocalScore, type Session } from './lib/db';
-import { api } from './lib/api';
+import { api, ApiError } from './lib/api';
 import { useRoom } from './hooks/use-room';
 import { roleNames, type RoomView } from '../shared/game';
 
+const ArenaRoom = lazy(() => import('./arena/ArenaRoom'));
 type InstallEvent = Event & { prompt(): Promise<void>; userChoice: Promise<{ outcome: string }> };
 function Notice({ children, kind = 'warning' }: { children: ReactNode; kind?: 'warning' | 'success' }) { return <div className={`notice ${kind}`} role="status">{children}</div>; }
 async function copy(text: string, success: (value: string) => void) {
@@ -38,13 +39,39 @@ export function App() {
     await db.sessions.put(value); setSession(value); void refreshSaved();
     history.replaceState(null, '', `/?game=${value.gameId ?? 'werewolf'}&mode=multiplayer&room=${value.code}`);
   };
-  const leave = () => { setSession(undefined); setTab('home'); history.replaceState(null, '', '/'); setHubKey(key => key + 1); void refreshSaved(); };
+  const goHome = () => { setSession(undefined); setTab('home'); history.replaceState(null, '', '/'); setHubKey(key => key + 1); void refreshSaved(); };
+  const forgetRoom = async (value: Session) => {
+    await db.sessions.delete(value.code);
+    await db.pending.delete(value.code + ':' + value.playerId);
+  };
+  useEffect(() => {
+    const closed = (event: Event) => {
+      if (!session || (event as CustomEvent<string>).detail !== session.code) return;
+      void forgetRoom(session).then(goHome);
+      setStorageError('Phòng đã đóng hoặc hết hạn.');
+    };
+    window.addEventListener('room-closed', closed);
+    return () => window.removeEventListener('room-closed', closed);
+  }, [session]);
+  const leave = async () => {
+    if (!session) return goHome();
+    if (!confirm('Về trang chủ? Nếu bạn là quản trò, phòng sẽ bị xóa cho tất cả người chơi.')) return;
+    try {
+      const group = session.gameId === 'arena' ? 'arena' : 'rooms';
+      const result = await api<{ closed: boolean }>(`/${group}/${session.code}/exit`, { token: session.token, data: {} });
+      if (result.closed) await forgetRoom(session);
+    } catch (error) {
+      if (error instanceof ApiError && [404, 410, 401].includes(error.status)) await forgetRoom(session);
+      else { setStorageError((error as Error).message); return; }
+    }
+    goHome();
+  };
   return <div className="app-shell">
-    <header className="site-header"><button className="brand" onClick={() => { if (!session || confirm('Về trang chủ? Phiên được giữ để bạn vào lại. Nếu bạn là quản trò, ván sẽ tạm dừng.')) leave(); }} aria-label="BoardGameWithLu - Trang chủ"><span className="brand-icon"><Dice5 size={23}/></span><span>BoardGame<span className="brand-light">WithLu</span><small>HẸN NHAU VÀO VÁN</small></span></button><span className="header-note"><span className="tiny-dot"/> Góc chơi của tụi mình</span><Button variant="ghost" size="sm" onClick={async () => { if (install) { await install.prompt(); if ((await install.userChoice).outcome === 'accepted') setInstall(undefined); } else setInstallHelp(!installHelp); }}><Download size={17}/><span>Cài ứng dụng</span></Button></header>
+    <header className="site-header"><button className="brand" onClick={leave} aria-label="BoardGameWithLu - Trang chủ"><span className="brand-icon"><Dice5 size={23}/></span><span>BoardGame<span className="brand-light">WithLu</span><small>HẸN NHAU VÀO VÁN</small></span></button><span className="header-note"><span className="tiny-dot"/> Góc chơi của tụi mình</span><Button variant="ghost" size="sm" onClick={async () => { if (install) { await install.prompt(); if ((await install.userChoice).outcome === 'accepted') setInstall(undefined); } else setInstallHelp(!installHelp); }}><Download size={17}/><span>Cài ứng dụng</span></Button></header>
     {installHelp && <div className="top-notice"><Notice>Android: mở menu trình duyệt → Cài đặt ứng dụng. iPhone: Safari → Chia sẻ → Thêm vào Màn hình chính. Chế độ phòng online cần kết nối mạng.</Notice></div>}
     {storageError && <div className="top-notice"><Notice>{storageError}</Notice></div>}
     {needRefresh && !session && <div className="top-notice"><Notice kind="success">Có phiên bản mới. <Button size="sm" onClick={() => void updateServiceWorker(true)}>Cập nhật</Button></Notice></div>}
-    {session ? session.protocol === 2 ? <OnlineRoom key={`${session.code}:${session.token}`} session={session} leave={leave}/> : <Room key={`${session.code}:${session.token}`} session={session} leave={leave}/> : <>
+    {session ? session.gameId === 'arena' ? <Suspense fallback={<p>Đang tải đấu trường…</p>}><ArenaRoom session={session} leave={leave}/></Suspense> : session.protocol === 2 ? <OnlineRoom key={`${session.code}:${session.token}`} session={session} leave={leave}/> : <Room key={`${session.code}:${session.token}`} session={session} leave={leave}/> : <>
       <nav className="navigation" aria-label="Điều hướng chính">{[{ id: 'home', label: 'Bàn chơi', icon: Home }, { id: 'tools', label: 'Tiện ích', icon: Dice5 }, { id: 'history', label: 'Lịch sử', icon: History }].map(({ id, label, icon: Icon }) => <button key={id} aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'selected' : ''} onClick={() => setTab(id as typeof tab)}><Icon size={17}/>{label}</button>)}</nav>
       <main className="main-content">{tab === 'home' ? <>
         <GameHub key={hubKey} renderOnline={game => <Entry game={game} onEnter={enter}/>}/>
@@ -63,14 +90,14 @@ function Entry({ game, onEnter }: { game: GameDefinition; onEnter(session: Sessi
     try {
       const roomCode = code.trim().toUpperCase();
       if (mode !== 'create' && !/^[A-Z2-9]{8}$/.test(roomCode)) throw new Error('Mã phòng gồm 8 chữ cái hoặc số.');
-      const result = await api<Omit<Session, 'name' | 'savedAt'>>(mode === 'create' ? '/rooms' : `/rooms/${roomCode}/${mode}`, { data: mode === 'recover' ? { recovery: recovery.trim() } : { name: name.trim(), gameId: game.id, mode: 'multiplayer', protocol: 2 } });
+      const result = await api<Omit<Session, 'name' | 'savedAt'>>(mode === 'create' ? '/rooms' : `/${game.id === 'arena' ? 'arena' : 'rooms'}/${roomCode}/${mode}`, { data: mode === 'recover' ? { recovery: recovery.trim() } : { name: name.trim(), gameId: game.id, mode: 'multiplayer', protocol: 2 } });
       await onEnter({ ...result, name: mode === 'recover' ? 'Phiên đã khôi phục' : name.trim(), savedAt: Date.now() });
     } catch (e) { setError(e instanceof Error ? e.message : 'Không kết nối được. Hãy thử lại.'); }
     finally { setBusy(false); }
   };
   return <section className="entry-card"><div className="section-kicker"><span className="tiny-dot"/> CÙNG NHAU CHƠI</div><h2>{mode === 'recover' ? 'Lấy lại chỗ của bạn' : 'Hội bạn đang chờ.'}</h2><p>{mode === 'recover' ? 'Dùng mã riêng đã lưu khi tham gia phòng.' : 'Bạn làm quản trò, hay nhập hội tối nay?'}</p><div className="segmented"><button className={mode === 'create' ? 'active' : ''} onClick={() => { setMode('create'); setError(''); }}>Tạo phòng</button><button className={mode === 'join' ? 'active' : ''} onClick={() => { setMode('join'); setError(''); }}>Tham gia</button></div>
     <form onSubmit={submit}>{mode !== 'recover' && <label>Tên của bạn<input required minLength={2} maxLength={24} autoComplete="nickname" value={name} onChange={e => setName(e.target.value)} placeholder="Ví dụ: Lu"/></label>}{mode !== 'create' && <label>Mã phòng<input required maxLength={8} autoCapitalize="characters" spellCheck={false} value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder="8 ký tự trên lời mời" className="code-input"/></label>}{mode === 'recover' && <label>Mã khôi phục riêng<input required type="password" autoComplete="off" value={recovery} onChange={e => setRecovery(e.target.value)} placeholder="Dán mã bí mật của bạn"/></label>}
-      {mode === 'create' && <div className="create-info"><Moon size={20}/><div><b>Phòng {game.name}</b><small>Bạn là quản trò · Bạn bè nhận vai riêng</small></div><span className="tag">MIỄN PHÍ</span></div>}
+      {mode === 'create' && <div className="create-info"><Moon size={20}/><div><b>Phòng {game.name}</b><small>{game.id === 'arena' ? 'Bạn có thể vừa điều hành vừa thi' : 'Bạn là quản trò · Bạn bè nhận vai riêng'}</small></div><span className="tag">MIỄN PHÍ</span></div>}
       {error && <Notice>{error}</Notice>}<Button className="full-width" disabled={busy}>{busy ? <LoaderCircle className="spin" size={18}/> : mode === 'create' ? <Plus size={19}/> : <Users size={19}/>} {mode === 'create' ? `Tạo phòng ${game.name}` : mode === 'join' ? 'Vào phòng' : 'Khôi phục phiên'}</Button>
     </form><p className="entry-foot"><LockKeyhole size={14}/> Không cần đăng ký tài khoản</p><button className="text-button" onClick={() => { setMode(mode === 'recover' ? 'join' : 'recover'); setError(''); }}>{mode === 'recover' ? 'Quay lại tham gia phòng' : 'Đổi máy hoặc mất phiên? Khôi phục chỗ của bạn'}</button>
   </section>;
@@ -89,7 +116,7 @@ function Room({ session, leave }: { session: Session; leave(): void }) {
   const blocked = busy || status !== 'online'; const active = room && !['lobby', 'ended'].includes(room.phase);
   const link = `${location.origin}/?game=${session.gameId ?? 'werewolf'}&mode=multiplayer&room=${session.code}`;
   const statusLabel = { online: 'Đã kết nối', connecting: 'Đang kết nối…', offline: 'Đang kết nối lại…', invalid: 'Phiên không hợp lệ', elsewhere: 'Đang mở ở tab khác' }[status];
-  return <main className="main-content room-main"><div className="room-heading"><div><p className="eyebrow">BÀN CHƠI CỦA TỤI MÌNH</p><h1>Ma Sói <span className="room-code">#{session.code}</span></h1></div><Button variant="ghost" size="sm" onClick={() => { if (!active || confirm('Rời màn hình phòng? Bạn có thể vào lại bằng phiên đã lưu. Nếu là quản trò, ván sẽ tạm dừng.')) leave(); }}><LogOut size={17}/> Trang chủ</Button></div>
+  return <main className="main-content room-main"><div className="room-heading"><div><p className="eyebrow">BÀN CHƠI CỦA TỤI MÌNH</p><h1>Ma Sói <span className="room-code">#{session.code}</span></h1></div><Button variant="ghost" size="sm" onClick={leave}><LogOut size={17}/> Trang chủ</Button></div>
     <div className="room-toolbar"><span className={`connection ${status === 'online' ? 'connected' : ''}`}>{status === 'online' ? <Radio size={16}/> : <WifiOff size={16}/>} {statusLabel}</span><div><Button variant="ghost" size="sm" onClick={() => void copy(link, setToast)}><Copy size={16}/> Link mời</Button><Button variant="secondary" size="sm" onClick={() => setShowQR(!showQR)}>Mã QR</Button></div></div>
     {showQR && <section className="qr-panel"><QRCodeSVG value={link} size={180} bgColor="#ffffff" fgColor="#17231e" marginSize={3}/><div><h3>Quét mã, nhập hội</h3><p>Link mời chỉ dùng để tham gia phòng.<br/>Không chứa vai hoặc mã khôi phục.</p><code>{session.code}</code></div></section>}
     {toast && <button className="toast" onClick={() => setToast('')}>{toast} <X size={14}/></button>}
@@ -123,5 +150,5 @@ function LocalHistory() {
   const [items, setItems] = useState<HistoryItem[]>([]); const [error, setError] = useState('');
   useEffect(() => { void db.history.orderBy('savedAt').reverse().toArray().then(setItems).catch(() => setError('Không đọc được lịch sử trên thiết bị.')); }, []);
   const download = () => { const url = URL.createObjectURL(new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' })); const a = document.createElement('a'); a.href = url; a.download = 'boardgamewithlu-history.json'; a.click(); URL.revokeObjectURL(url); };
-  return <><div className="page-intro"><p className="eyebrow">NHỮNG VÁN ĐÃ QUA</p><h1>Chuyện ở bàn chơi.</h1><p>Kết quả được lưu trên thiết bị khi bạn xem màn hình kết thúc ván.</p></div>{error && <Notice>{error}</Notice>}{items.length ? <><Button variant="secondary" onClick={download}><Download size={17}/> Xuất lịch sử JSON</Button><div className="history-grid">{items.map(item => <section className="panel" key={item.id}><span className="tag">{gameById(item.gameId ?? 'werewolf')?.name} · {item.code}</span><h2>{item.winner === 'village' ? 'Dân làng chiến thắng' : item.winner === 'wolves' ? 'Phe Sói chiến thắng' : item.winner + ' chiến thắng'}</h2><p>{new Date(item.savedAt).toLocaleString('vi-VN')}</p><p>{item.players.map(p => p.name).join(' · ')}</p></section>)}</div></> : <div className="empty-state"><History size={40}/><h2>Ván đầu tiên đang chờ.</h2><p>Hoàn thành một ván Ma Sói để lưu lại câu chuyện của nhóm.</p></div>}</>;
+  return <><div className="page-intro"><p className="eyebrow">NHỮNG VÁN ĐÃ QUA</p><h1>Chuyện ở bàn chơi.</h1><p>Kết quả được lưu trên thiết bị khi bạn xem màn hình kết thúc ván.</p></div>{error && <Notice>{error}</Notice>}{items.length ? <><Button variant="secondary" onClick={download}><Download size={17}/> Xuất lịch sử JSON</Button><div className="history-grid">{items.map(item => <section className="panel" key={item.id}><span className="tag">{gameById(item.gameId ?? 'werewolf')?.name} · {item.code}</span><h2>{item.winner === 'village' ? 'Dân làng chiến thắng' : item.winner === 'wolves' ? 'Phe Sói chiến thắng' : item.gameId==='arena' && item.winner==='Không có người chiến thắng' ? item.winner : item.winner + ' chiến thắng'}</h2><p>{new Date(item.savedAt).toLocaleString('vi-VN')}</p><p>{item.players.map(p => p.name).join(' · ')}</p></section>)}</div></> : <div className="empty-state"><History size={40}/><h2>Ván đầu tiên đang chờ.</h2><p>Hoàn thành một ván Ma Sói để lưu lại câu chuyện của nhóm.</p></div>}</>;
 }
