@@ -93,11 +93,22 @@
   margin: 1rem 0;
   padding: 0.75rem;
 }
+.arena-round-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.arena-round-options > label:last-child {
+  width: 8rem;
+}
+.arena-round-options > label,
 .arena-setup fieldset > label,
 .arena-setup fieldset > .arena-time {
   min-width: 0;
   margin: 0;
 }
+.arena-round-options > label,
 .arena-setup fieldset > label {
   grid-template-rows: 1.2rem 44px;
 }
@@ -118,10 +129,14 @@
   color: #172539;
   background: white;
 }
+.arena-setup fieldset > .arena-role-toggle {
+  grid-column: 1/-1;
+  gap: .5rem;
+}
 .arena-setup fieldset > small {
   grid-column: 1/-1;
 }
-@media (max-width: 520px) {
+@media (max-width: 720px) {
   .arena-setup fieldset {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -270,6 +285,7 @@
 }
 .arena-card-back { color: #65dcd8; line-height: .88; font-size: .82rem; }
 .arena-card-front { transform: rotateY(180deg); background: #102737; font-size: 1.45rem; }
+.arena-card-front:has(svg) { display: block; overflow: hidden; }
 .arena-memory .matched .arena-card-front { background: #134746; border: 3px solid #56e69b; }
 .arena-memory .mismatch .arena-card-front { background: #412336; border: 3px solid #ff687d; }
 .arena-memory button:disabled { opacity: 1; }
@@ -336,7 +352,7 @@
 .arena-top-out { border-left: 3px solid #ff657a; padding: .6rem .8rem; background: #312133; }
 .arena-next { width: 62px; padding: 6px; display: grid; gap: 5px; text-align: center; background: #172c41; }
 .arena-next b { font-size: .7rem; color: #8ddde8; }
-.arena-next svg { width: 100%; }
+.arena-next > svg { width: 100%; }
 .arena-scroll { padding: 2px; max-width: 480px; margin-inline: auto; }
 .arena-puzzle { position: relative; aspect-ratio: 1; background: #182d42; overflow: visible; isolation: isolate; }
 .arena-puzzle,.arena-tray { overflow-anchor: none; }

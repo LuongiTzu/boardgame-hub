@@ -1,3 +1,4 @@
+import { portraitUrl } from '../../../shared/games/werewolf-portraits';
 import type { MRole } from '../../../shared/games/werewolf-moderator';
 import { RoleMark, roleThemeStyle } from './RoleVisual';
 import { TextureEffect, type TextureKind } from './TextureEffect';
@@ -30,7 +31,7 @@ export function RoleAssignmentEffect({ role }: { role: MRole }) {
   const identity = identities[role];
   return <span className={`role-assignment-fx identity-${identity.motion} identity-${role}`}
     style={roleThemeStyle(role)} data-assignment-role={role} aria-hidden="true">
-    <img className="identity-portrait" src={`/art/roles/${role}.webp`} alt="" draggable={false} />
+    <img className="identity-portrait" src={portraitUrl(role)} alt="" draggable={false} />
     {identity.texture && <TextureEffect kind={identity.texture} />}
     <span className="identity-symbol"><RoleMark role={role} size={26} /></span>
     <span className="identity-line" />

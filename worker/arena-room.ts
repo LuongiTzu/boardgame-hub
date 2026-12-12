@@ -11,6 +11,7 @@ import {
   closeRound,
   defaultRound,
   finish,
+  roundStart,
   validateRounds,
   type Arena,
   type ConnectionReport,
@@ -93,7 +94,7 @@ export class EliminationRoom extends DurableObject<unknown> {
       this.room.rounds[this.room.index].game === 'bricks'
     ) {
       const r = this.room.rounds[this.room.index],
-        start = this.room.deadline - r.seconds * 1000;
+        start = roundStart(this.room);
       for (const player of this.room.players) {
         const b = this.board(player.id);
         if (player.status === 'playing' && b?.kind === 'bricks' && !b.dead)
@@ -154,10 +155,7 @@ export class EliminationRoom extends DurableObject<unknown> {
     });
   }
   private elapsed(now: number) {
-    return (
-      this.room.rounds[this.room.index].seconds * 1000 -
-      (this.room.deadline - (this.room.pausedAt || now))
-    );
+    return (this.room.pausedAt || now) - roundStart(this.room);
   }
   private async next(now: number) {
     beginRound(this.room, now);
@@ -186,8 +184,8 @@ export class EliminationRoom extends DurableObject<unknown> {
       r = room.rounds[room.index];
     if (room.phase !== 'playing' || room.pausedAt || r.game !== 'bricks')
       return;
-    const start = room.deadline - r.seconds * 1000,
-      elapsed = Math.min(now, room.deadline - 1) - start;
+    const start = roundStart(room),
+      elapsed = (room.deadline ? Math.min(now, room.deadline - 1) : now) - start;
     const locked: Record<string, Board> = {},
       claims: { id: string; at: number }[] = [];
     let statusChanged = false;
@@ -244,7 +242,9 @@ export class EliminationRoom extends DurableObject<unknown> {
     if (room.pausedAt || !room.deadline || now < room.deadline) return;
     if (room.phase === 'countdown') {
       room.phase = 'playing';
-      room.deadline = now + room.rounds[room.index].seconds * 1000;
+      room.startedAt = now;
+      const round = room.rounds[room.index];
+      room.deadline = round.closeMode === 'quota' ? 0 : now + round.seconds * 1000;
     } else if (room.phase === 'playing') closeRound(room, now);
     else if (room.phase === 'results') await this.next(now);
     room.version++;
@@ -549,6 +549,11 @@ export class EliminationRoom extends DurableObject<unknown> {
             room.hostPlays = msg.hostPlays;
             this.player(id).status = room.hostPlays ? 'playing' : 'watch';
             if (msg.type === 'start') await this.next(now);
+          } else if (msg.type === 'close-round') {
+            if (room.phase !== 'playing' || msg.index !== room.index)
+              throw Error('Vòng đã thay đổi.');
+            room.pausedAt = 0;
+            closeRound(room, now);
           } else if (msg.type === 'reset' && room.phase === 'ended') {
             Object.assign(room, { phase: 'lobby', index: -1, quota: 0, passed: [], pausedAt: 0, deadline: 0, winner: null });
             for (const p of room.players) {
@@ -563,14 +568,16 @@ export class EliminationRoom extends DurableObject<unknown> {
             this.publishAt = null;
           } else if (msg.type === 'pause' || msg.type === 'resume') {
             if (
-              !room.deadline ||
+              (!room.deadline && room.phase !== 'playing') ||
               msg.index !== room.index ||
               msg.phase !== room.phase
             )
               throw Error('Vòng đã thay đổi.');
             if (msg.type === 'pause' && !room.pausedAt) room.pausedAt = now;
             if (msg.type === 'resume' && room.pausedAt) {
-              room.deadline += now - room.pausedAt;
+              const pauseDuration = now - room.pausedAt;
+              if (room.deadline) room.deadline += pauseDuration;
+              if (room.startedAt !== undefined) room.startedAt += pauseDuration;
               room.pausedAt = 0;
             }
           } else throw Error('Lệnh không hợp lệ.');

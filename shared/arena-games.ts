@@ -13,6 +13,8 @@ export type Round = {
   game: Mini;
   level: Level;
   seconds: number;
+  roleArt?: boolean;
+  closeMode?: 'timed' | 'quota';
   eliminate: number;
   imageId?: string;
 };
@@ -50,7 +52,7 @@ export function random(seed: number) {
     return seed / 4294967296;
   };
 }
-function shuffle<T>(items: T[], rand: () => number) {
+export function shuffle<T>(items: T[], rand: () => number) {
   for (let i = items.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
     [items[i], items[j]] = [items[j], items[i]];

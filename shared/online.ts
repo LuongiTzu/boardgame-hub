@@ -1,3 +1,4 @@
+import { portraitUrl } from './games/werewolf-portraits';
 import { isShortSpyWord } from './games/spy-words';
 import { bingoAvatars, memeCatalog, reactionMeme, MEME_COOLDOWN, MEME_DURATION, type MemeState } from './memes';
 import type { GameId } from './catalog';
@@ -563,7 +564,7 @@ export function onlineView(game: OnlineGame, id: string, online: Set<string>): O
     const allies = known.includes(id) ? state!.players.filter(p => p.id !== id && known.includes(p.id)) : [];
     const lover = state!.lovers?.includes(id) ? state!.players.find(p => p.id === state!.lovers!.find(other => other !== id)) : undefined;
     const publicPerson = (p: wolf.MPlayer) => ({ id:p.id, name:p.name, alive:game.players.find(q=>q.id===p.id)?.alive ?? p.alive });
-    secret = { title: wolf.roleLabel[player.role], image: `/art/roles/${player.role}.webp`, role: player.role,
+    secret = { title: wolf.roleLabel[player.role], image: portraitUrl(player.role), role: player.role,
       allies: { wolves:allies.map(publicPerson), lover:lover ? publicPerson(lover) : undefined }, history:game.messages[id] ?? [],
       detail: [known.includes(id) ? 'Phe Sói.' : '',
         player.role === 'halfWolf' ? (known.includes(id) ? 'Bạn đã trở thành Sói.' : 'Bạn chưa nhận thông báo hóa Sói.') : '',

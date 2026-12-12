@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { ImagePlus, Upload } from 'lucide-react';
-import { defaultRound, validateRounds, type Arena } from '../../shared/arena';
+import { defaultRound, roundStart, validateRounds, type Arena } from '../../shared/arena';
 import {
   games,
   levels,
@@ -13,6 +13,7 @@ import {
 } from '../../shared/arena-games';
 import { db, type Session } from '../lib/db';
 import { useArena } from './use-arena';
+import { loadRoleTiles } from './role-tiles';
 import Boards, { preloadPuzzle } from './Boards';
 import PuzzleCropDialog from './PuzzleCropDialog';
 import { puzzleImageUrl } from './puzzle-image';
@@ -99,7 +100,7 @@ function Setup({
                 value={r.game}
                 onChange={(e) => {
                   const game = e.target.value as Mini;
-                  update(i, { game, imageId: undefined, seconds: recommendedTime(game, r.level) });
+                  update(i, { game, roleArt: undefined, imageId: undefined, seconds: recommendedTime(game, r.level) });
                 }}
               >
                 {Object.entries(games).map(([id, name]) => (
@@ -109,22 +110,38 @@ function Setup({
                 ))}
               </select>
             </label>
-            <label>
-              Độ khó
-              <select
-                value={r.level}
-                onChange={(e) => {
-                  const level = Number(e.target.value) as Level;
-                  update(i, { level, seconds: recommendedTime(r.game, level) });
-                }}
-              >
-                {levels.map((s, l) => (
-                  <option key={s} value={l}>
-                    {s} · {preset(r.game, l as Level)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="arena-round-options">
+              <label>
+                Độ khó
+                <select
+                  value={r.level}
+                  onChange={(e) => {
+                    const level = Number(e.target.value) as Level;
+                    update(i, { level, seconds: recommendedTime(r.game, level) });
+                  }}
+                >
+                  {levels.map((s, l) => (
+                    <option key={s} value={l}>
+                      {s} · {preset(r.game, l as Level)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <span>Số người bị loại</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={Math.max(0, before - 1)}
+                  step={1}
+                  value={r.eliminate}
+                  readOnly={i === schedule.length - 1}
+                  onChange={(e) => update(i, {
+                    eliminate: Math.min(Math.max(0, before - 1), Math.max(0, Number(e.target.value))),
+                  })}
+                />
+              </label>
+            </div>
             {r.game === 'jigsaw' && <div className="arena-image-picker">
               <div className="arena-image-details">
                 {r.imageId
@@ -146,7 +163,17 @@ function Setup({
               </label>
               {r.imageId && <button className="arena-image-reset" type="button" onClick={() => update(i, {imageId: undefined})}>Dùng ảnh mặc định</button>}
             </div>}
-            <div className="arena-time">
+            <label>
+              Cách chốt vòng
+              <select value={r.closeMode ?? 'timed'} onChange={e => update(i, {
+                closeMode: e.target.value as Round['closeMode'],
+                seconds: r.seconds >= 30 && r.seconds <= (r.game === 'bricks' ? 1200 : 900) ? r.seconds : recommendedTime(r.game, r.level),
+              })}>
+                <option value="timed">Có giới hạn thời gian</option>
+                <option value="quota">Khi đủ suất qua vòng</option>
+              </select>
+            </label>
+            {r.closeMode !== 'quota' && <div className="arena-time">
               <span>Thời hạn</span>
               <div>
                 <label>
@@ -170,21 +197,14 @@ function Setup({
                   <span>Giây</span>
                 </label>
               </div>
-            </div>
-            <label>
-              <span>Số người bị loại</span>
-              <input
-                type="number"
-                min={0}
-                max={Math.max(0, before - 1)}
-                step={1}
-                value={r.eliminate}
-                readOnly={i === schedule.length - 1}
-                onChange={(e) => update(i, {
-                  eliminate: Math.min(Math.max(0, before - 1), Math.max(0, Number(e.target.value))),
-                })}
-              />
-            </label>
+            </div>}
+            {(r.game === 'memory' || r.game === 'bricks') && (
+              <label className="arena-role-toggle">
+                <input type="checkbox" checked={r.roleArt ?? false}
+                  onChange={e => update(i, { roleArt: e.target.checked })}/>
+                Dùng ảnh Ma Sói
+              </label>
+            )}
             <small>
               {Math.max(0, before)} người bắt đầu → {Math.max(0, remaining)}{' '}
               suất qua vòng
@@ -237,12 +257,20 @@ export default function ArenaRoom({
   const [now, tick] = useState(Date.now()),
     [copied, setCopied] = useState(false);
   useEffect(() => {
-    if (!r?.deadline || r.pausedAt) return;
+    if (!r || (!r.deadline && r.phase !== 'playing') || r.pausedAt) return;
     const id = setInterval(() => tick(Date.now()), 100);
     return () => clearInterval(id);
-  }, [r?.deadline, r?.pausedAt]);
+  }, [r?.phase, r?.deadline, r?.pausedAt]);
   const upcoming = r?.rounds[(r?.index ?? -1) + 1];
   const current = r?.rounds[r.index];
+  const [tiles, setTiles] = useState<HTMLImageElement>();
+  const needsTiles = current?.roleArt && (r?.phase === 'countdown' || r?.phase === 'playing');
+  useEffect(() => {
+    if (!needsTiles) return;
+    let active = true;
+    loadRoleTiles().then(image => { if (active) setTiles(image); }).catch(() => {});
+    return () => { active = false; };
+  }, [needsTiles, r?.roundId]);
   useEffect(() => {
     if (current?.game === 'jigsaw') preloadPuzzle(current.level, current.imageId && puzzleImageUrl(session.code, current.imageId));
     if (upcoming?.game === 'jigsaw') preloadPuzzle(upcoming.level, upcoming.imageId && puzzleImageUrl(session.code, upcoming.imageId));
@@ -333,7 +361,7 @@ export default function ArenaRoom({
                   </p>
                   <h2>{games[round.game]}</h2>
                   <div className="arena-status">
-                    <b>
+                    {!r.deadline ? <b>{r.pausedAt ? 'Tạm dừng' : 'Chờ đủ suất'}</b> : <b>
                       {r.pausedAt
                         ? 'Tạm dừng'
                         : r.phase === 'results'
@@ -342,7 +370,7 @@ export default function ArenaRoom({
                             ? 'Bắt đầu sau'
                             : 'Còn lại'}{' '}
                       · {Math.ceil(left / 1000)} s
-                    </b>
+                    </b>}
                     <span>
                       {r.passed.length}/{r.quota} suất
                     </span>
@@ -360,6 +388,15 @@ export default function ArenaRoom({
                         {r.pausedAt ? 'Tiếp tục' : 'Tạm dừng'}
                       </button>
                     )}
+                    {host && r.phase === 'playing' && (
+                      <button disabled={!connected} onClick={() => {
+                        const outcome = r.passed.length
+                          ? 'Chỉ những người đã giành suất được qua vòng.'
+                          : 'Chưa ai giành suất. Giải sẽ kết thúc mà không có người thắng.';
+                        if (window.confirm('Chốt vòng ngay? ' + outcome))
+                          send({ type: 'close-round', index: r.index });
+                      }}>Chốt vòng ngay</button>
+                    )}
                   </div>
                   {r.phase === 'playing' &&
                   me?.status === 'playing' &&
@@ -372,12 +409,15 @@ export default function ArenaRoom({
                         event.preventDefault();
                     }}>
                     <Boards
-                      key={r.index}
+                      key={r.roundId ?? r.index}
+                      tiles={round.roleArt ? tiles : undefined}
+                      roundSeed={r.roundId ?? r.index}
+                      roundKey={session.code + ':' + session.playerId + ':' + (r.roundId ?? r.index)}
                       image={round.imageId && puzzleImageUrl(session.code, round.imageId)}
                       board={board}
                       round={round}
-                      elapsed={Math.max(0, round.seconds * 1000 - left)}
-                      disabled={!!r.pausedAt || !connected || left === 0}
+                      elapsed={Math.max(0, (r.pausedAt || now + offset) - roundStart(r))}
+                      disabled={!!r.pausedAt || !connected || (!!r.deadline && left === 0)}
                       move={move}
                     />
                     </div>

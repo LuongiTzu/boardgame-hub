@@ -1,5 +1,6 @@
+import { roleFaces, tileNames, tileSize, tileUrl } from './role-tiles';
 import MineBoard from './MineBoard';
-import { type CSSProperties, memo, useEffect, useId, useRef, useState } from 'react';
+import { type CSSProperties, memo, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   advanceBoard,
   blocks,
@@ -59,6 +60,9 @@ export function preloadPuzzle(level: number, image?: string) {
 }
 type Props = {
   image?: string;
+  tiles?: HTMLImageElement;
+  roundKey: string;
+  roundSeed: number;
   board: Board;
   round: Round;
   elapsed: number;
@@ -280,13 +284,24 @@ function Puzzle({
   );
 }
 const brickColors = ['#26d9ee', '#ffd34d', '#b884ff', '#4be092', '#ff657a', '#589cff', '#ff9e52'];
+function TileImage({ face, x, y, size }: { face: number; x?: number; y?: number; size: number | string }) {
+  return <svg aria-hidden="true" x={x} y={y} width={size} height={size}
+    viewBox={`0 0 ${tileSize} ${tileSize}`}>
+    <svg width={tileSize} height={tileSize}>
+      <image href={tileUrl} x={-(face % 5) * tileSize} y={-Math.floor(face / 5) * tileSize}
+        width={5 * tileSize} height={4 * tileSize}/>
+    </svg>
+  </svg>;
+}
 function BrickBoard({
+  tiles,
   board,
   round,
   elapsed,
   disabled,
   move,
 }: Omit<Props, 'board'> & { board: Bricks }) {
+  const brickFaces = useMemo(() => roleFaces(board.seed, 7), [board.seed]);
   const canvas = useRef<HTMLCanvasElement>(null);
   const drawn = useRef<{index: number; x: number; y: number} | null>(null);
   const gesture = useRef<{ id: number; x: number; y: number; at: number; steps: number; horizontal: boolean } | null>(null);
@@ -314,6 +329,12 @@ function BrickBoard({
       const square = (x: number, y: number, v: number) => {
         ctx.fillStyle = brickColors[v - 1];
         ctx.fillRect(x * 20 + 1, y * 20 + 1, 18, 18);
+        if (tiles) {
+          const face = brickFaces[v - 1];
+          ctx.drawImage(tiles, face % 5 * tileSize, Math.floor(face / 5) * tileSize, tileSize, tileSize,
+            x * 20 + 3, y * 20 + 3, 14, 14);
+          return;
+        }
         ctx.fillStyle = '#ffffff66';
         ctx.fillRect(x * 20 + 1, y * 20 + 1, 18, 3);
         ctx.fillStyle = '#00000044';
@@ -357,7 +378,7 @@ function BrickBoard({
     };
     draw(start);
     return () => cancelAnimationFrame(frame);
-  }, [board, elapsed, round, disabled]);
+  }, [board, elapsed, round, disabled, tiles, brickFaces]);
   useEffect(() => {
     const keys: Record<string, number> = {
       ArrowLeft: 0,
@@ -423,7 +444,10 @@ function BrickBoard({
         {[1, 2, 3].map(offset => {
           const piece = pieceAt(board.seed, board.index + offset);
           return <svg key={offset} viewBox="-0.3 -0.3 4.6 4.6" aria-hidden="true">
-            {blocks(piece, 0).map(([x,y]) => <rect key={x+','+y} x={x} y={y} width=".94" height=".94" rx=".1" fill={brickColors[piece]}/>)}
+            {blocks(piece, 0).map(([x,y]) => <g key={x+','+y}>
+              <rect x={x} y={y} width=".94" height=".94" rx=".1" fill={brickColors[piece]}/>
+              {tiles && <TileImage face={brickFaces[piece]} x={x+.12} y={y+.12} size={.7}/>}
+            </g>)}
           </svg>;
         })}
         <b>Hàng</b><strong>{board.lines}/{sizes.bricks[round.level]}</strong>
@@ -447,59 +471,79 @@ function BrickBoard({
   );
 }
 export default function Boards(props: Props) {
-  const { board: b, round, disabled, move, elapsed } = props;
+  const { board: b, round, disabled, move } = props;
   if (b.kind === 'jigsaw')
     return <Puzzle image={props.image ?? puzzleImages[round.level]} board={b} move={move} disabled={disabled} />;
   if (b.kind === 'mines') return <MineBoard {...props} board={b} />;
   if (b.kind === 'bricks') return <BrickBoard {...props} board={b} />;
-  if (b.kind === 'memory') {
-    const n = sizes.memory[round.level] * 2;
-    const mismatch = b.hideAt > elapsed;
-    return (
-      <>
-        <p>
-          Lật hai thẻ cùng hình · {b.matched.length / 2}/{n / 2} cặp
-        </p>
-        <div
-          className="arena-memory"
-          style={{
-            gridTemplateColumns: 'repeat(var(--memory-cols, ' + (n === 40 ? 5 : 4) + '),minmax(0,1fr))',
-          }}
-        >
-          {Array.from({ length: n }, (_, i) => {
-            const face =
-              b.hideAt && elapsed >= b.hideAt && b.open.includes(i)
-                ? undefined
-                : b.faces[i];
-            return (
-              <button
-                key={i}
-                disabled={disabled || mismatch || face !== undefined}
-                className={
-                  b.matched.includes(i)
-                    ? 'matched'
-                    : mismatch && b.open.includes(i)
-                      ? 'revealed mismatch'
-                    : face !== undefined
-                      ? 'revealed'
-                      : ''
-                }
-                aria-label={
-                  'Thẻ ' +
-                  (i + 1) +
-                  (face !== undefined ? ' ' + icons[face] : '')
-                }
-                onClick={() => move({ a: i })}
-              >
-                <span className="arena-card-inner"><span className="arena-card-back" aria-hidden="true">○<br/>△<br/>□</span><span className="arena-card-front" aria-hidden="true">{face !== undefined ? icons[face] : ''}</span></span>
-              </button>
-            );
-          })}
-        </div>
-      </>
-    );
-  }
+  if (b.kind === 'memory') return <MemoryBoard {...props} board={b}/>;
   return <WaterBoard smallTube={b.smallTube} tubes={b.tubes} canUndo={!!b.history?.length} move={move} disabled={disabled}/>;
+}
+function MemoryBoard({ board: b, round, elapsed, disabled, move, tiles, roundKey, roundSeed }: Omit<Props, 'board'> & { board: Extract<Board, {kind: 'memory'}> }) {
+  const [locked, setLocked] = useState<boolean | undefined>(() => {
+    if (!round.roleArt) return;
+    try {
+      const saved = sessionStorage.getItem('arena-memory-faces');
+      if (saved === roundKey + ':photo') return true;
+      if (saved === roundKey + ':classic') return false;
+    } catch { /* Storage can be unavailable in private browsing. */ }
+  });
+  const photos = round.roleArt && (locked ?? !!tiles);
+  function flip(index: number) {
+    if (round.roleArt && locked === undefined) {
+      setLocked(!!photos);
+      try { sessionStorage.setItem('arena-memory-faces', roundKey + (photos ? ':photo' : ':classic')); } catch { /* Keep the choice in memory. */ }
+    }
+    move({ a: index });
+  }
+  const pairs = sizes.memory[round.level];
+  const faces = useMemo(() => roleFaces(roundSeed, pairs), [roundSeed, pairs]);
+  const n = pairs * 2;
+  const mismatch = b.hideAt > elapsed;
+  return (
+    <>
+      <p>
+        Lật hai thẻ cùng hình · {b.matched.length / 2}/{n / 2} cặp
+      </p>
+      <div
+        className="arena-memory"
+        style={{
+          gridTemplateColumns: 'repeat(var(--memory-cols, ' + (n === 40 ? 5 : 4) + '),minmax(0,1fr))',
+        }}
+      >
+        {Array.from({ length: n }, (_, i) => {
+          const face =
+            b.hideAt && elapsed >= b.hideAt && b.open.includes(i)
+              ? undefined
+              : b.faces[i];
+          const photo = face === undefined ? undefined : faces[face];
+          return (
+            <button
+              key={i}
+              disabled={disabled || mismatch || face !== undefined}
+              className={
+                b.matched.includes(i)
+                  ? 'matched'
+                  : mismatch && b.open.includes(i)
+                    ? 'revealed mismatch'
+                  : face !== undefined
+                    ? 'revealed'
+                    : ''
+              }
+              aria-label={
+                'Thẻ ' +
+                (i + 1) +
+                (face !== undefined ? ' ' + (photos && photo !== undefined ? tileNames[photo] : icons[face]) : '')
+              }
+              onClick={() => flip(i)}
+            >
+              <span className="arena-card-inner"><span className="arena-card-back" aria-hidden="true">○<br/>△<br/>□</span><span className="arena-card-front" aria-hidden="true">{face !== undefined && (photos && photo !== undefined ? tiles ? <TileImage face={photo} size="100%"/> : tileNames[photo] : icons[face])}</span></span>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
 }
 const pourDurationMs = 380;
 type PourAnimation = {

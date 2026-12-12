@@ -1,3 +1,4 @@
+import { framedRoles } from './shared/games/werewolf-portraits';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -20,7 +21,7 @@ export default defineConfig({
         { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
       ],
     },
-    workbox: { navigateFallbackDenylist: [/^\/api\//], globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'], globIgnores: ['**/role-atlas.png', '**/meme/**', '**/ArenaRoom-*'], cleanupOutdatedCaches: true },
+    workbox: { navigateFallbackDenylist: [/^\/api\//], globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,woff2}'], globIgnores: ['**/role-atlas.png', '**/arena-role-tiles.webp', ...Array.from(framedRoles, role => `art/roles/${role}.webp`), '**/meme/**', '**/ArenaRoom-*'], cleanupOutdatedCaches: true },
   })],
   server: {
     watch: { ignored: ['**/test-results-multiplayer/**'] },

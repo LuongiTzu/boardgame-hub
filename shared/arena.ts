@@ -21,6 +21,8 @@ export type Arena = {
   players: Seat[];
   pausedAt: number;
   deadline: number;
+  roundId?: number;
+  startedAt?: number;
   version: number;
   winner: string | null;
 };
@@ -45,6 +47,8 @@ export function validateRounds(rounds: Round[], count?: number) {
       !Object.hasOwn(games, r.game) ||
       (r.imageId !== undefined && (r.game !== 'jigsaw' || typeof r.imageId !== 'string' || !/^[a-f0-9]{64}$/.test(r.imageId))) ||
       ![0, 1, 2].includes(r.level) ||
+      (r.roleArt !== undefined && (typeof r.roleArt !== 'boolean' || !['bricks', 'memory'].includes(r.game))) ||
+      (r.closeMode !== undefined && r.closeMode !== 'timed' && r.closeMode !== 'quota') ||
       !Number.isInteger(r.seconds) ||
       r.seconds < 30 ||
       r.seconds > (r.game === 'bricks' ? 1200 : 900) ||
@@ -62,7 +66,12 @@ export function validateRounds(rounds: Round[], count?: number) {
     }
   }
 }
+export function roundStart(room: Arena) {
+  return room.startedAt ?? room.deadline - room.rounds[room.index].seconds * 1000;
+}
 export function beginRound(room: Arena, now: number) {
+  room.roundId = now;
+  delete room.startedAt;
   room.index++;
   room.passed = [];
   room.phase = 'countdown';
@@ -97,7 +106,7 @@ export function finish(room: Arena, player: Seat, now: number) {
   if (
     room.phase !== 'playing' ||
     room.pausedAt ||
-    now >= room.deadline ||
+    (room.deadline !== 0 && now >= room.deadline) ||
     player.status !== 'playing'
   )
     return;
@@ -106,5 +115,5 @@ export function finish(room: Arena, player: Seat, now: number) {
   player.status = 'passed';
   player.pct = 100;
   room.passed.push(player.id);
-  if (room.passed.length === room.quota && (!mines || room.players.every(p => p.status !== 'playing'))) closeRound(room, now);
+  if (room.passed.length === room.quota && (room.rounds[room.index].closeMode === 'quota' || !mines || room.players.every(p => p.status !== 'playing'))) closeRound(room, now);
 }

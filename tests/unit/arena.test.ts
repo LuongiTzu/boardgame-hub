@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readdirSync } from 'node:fs';
+import { roleFaces, singleRoles, tileNames } from '../../src/arena/role-tiles';
 import tubeLayouts from '../../shared/tube-layouts.json';
 import { tubeMoveLowerBound, tubeSolution } from '../../scripts/arena-players.mjs';
 import {
@@ -30,6 +32,34 @@ const round = (game: Mini, level: Level = 0): Round => ({
   ...defaultRound(),
   game,
   level,
+});
+it('validates optional role art and provides a distinct image for every pair and piece', () => {
+  for (const game of ['bricks', 'memory'] as const) {
+    for (const level of [0, 1, 2] as const) {
+      const setup = { ...round(game, level), roleArt: true };
+      validateRounds([setup]);
+      expect(makeBoard(setup, 11)).toEqual(makeBoard(round(game, level), 11));
+      if (game === 'memory') {
+        const faces = roleFaces(91, sizes.memory[level]);
+        expect(faces).toEqual(roleFaces(91, sizes.memory[level]));
+        if (level < 2) expect(Math.max(...faces)).toBeLessThan(18);
+        const names = deck(level, 11).map(face => tileNames[faces[face]]);
+        expect(names).not.toContain(undefined);
+        expect(new Set(names).size).toBe(sizes.memory[level]);
+        for (const name of new Set(names)) expect(names.filter(n => n === name)).toHaveLength(2);
+      }
+    }
+  }
+  const eligible = readdirSync('public/art/roles').filter(file => file.endsWith('.webp'))
+    .map(file => file.slice(0, -5)).filter(role => !role.includes('2') && !['day', 'night'].includes(role)).sort();
+  expect(singleRoles).toEqual(eligible);
+  const brickFaces = roleFaces(43, 7);
+  expect(brickFaces).toEqual(roleFaces(43, 7));
+  expect(brickFaces).not.toEqual(roleFaces(51, 7));
+  expect(Math.max(...brickFaces)).toBeLessThan(18);
+  expect(new Set(brickFaces.map(face => tileNames[face])).size).toBe(7);
+  expect(() => validateRounds([{ ...round('jigsaw'), roleArt: true }])).toThrow();
+  expect(() => validateRounds([{ ...round('memory'), roleArt: 'yes' } as unknown as Round])).toThrow();
 });
 function table(): Arena {
   return {
@@ -140,6 +170,18 @@ describe('Ai đỉnh nhất???', () => {
     closeRound(room, room.deadline);
     expect(room.players[1].status).toBe('out');
     expect(room.winner).toBe(room.players[0].id);
+  });
+  it('closes an untimed mine round as soon as the last place is taken', () => {
+    const room = table();
+    room.rounds[0] = { ...defaultRound(), game: 'mines', closeMode: 'quota', eliminate: 6 };
+    beginRound(room, 0);
+    room.phase = 'playing';
+    room.deadline = 0;
+    finish(room, room.players[0], 500_000);
+    expect(room.phase).toBe('playing');
+    finish(room, room.players[1], 600_000);
+    expect(room.phase).toBe('results');
+    expect(room.passed).toEqual(room.players.slice(0, 2).map(p => p.id));
   });
   it('offers longer recommended time as each game gets harder', () => {
     for (const game of ['memory', 'tubes', 'bricks', 'jigsaw'] as const) {

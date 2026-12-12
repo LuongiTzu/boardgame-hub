@@ -1,3 +1,4 @@
+import { portraitUrl } from '../../../shared/games/werewolf-portraits';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Crosshair, Droplets, Eye, Ghost, Heart, HeartCrack, House, LockKeyhole, PawPrint, Shield, Skull, Smile, Sparkles, Trophy, UserRound, X, type LucideIcon } from 'lucide-react';
 import type { EffectKind, ModeratorEffect } from '../../../shared/games/werewolf-moderator';
@@ -46,7 +47,7 @@ export function RoleEffect({ effect, onDone, recap }: { effect: ModeratorEffect;
     <p className="effect-private">CHỈ QUẢN TRÒ</p>
     <div className="effect-scene" aria-hidden="true">
       <div className="effect-haze" />
-      {portrait && <img className="effect-portrait" src={`/art/roles/${portrait}.webp`} alt="" />}
+      {portrait && <img className="effect-portrait" src={portraitUrl(portrait)} alt="" />}
       {effect.kind === 'convert' && <UserRound className="effect-human" size={88} />}
       {effect.kind === 'life' && <Heart className="effect-lost-life" size={62} />}
       {effect.kind === 'save' && <PawPrint className="effect-old-bite" size={76} />}

@@ -2,7 +2,7 @@ import { playMineSound } from './mine-sound';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import type { Session } from '../lib/db';
-import type { Arena, ConnectionReport } from '../../shared/arena';
+import { roundStart, type Arena, type ConnectionReport } from '../../shared/arena';
 import { play, sizes, type Board, type Move } from '../../shared/arena-games';
 type Pending = { seq: number; move: Move; elapsed: number; sentAt: number };
 export function useArena(session: Session) {
@@ -29,8 +29,7 @@ export function useArena(session: Session) {
     confirmed = useRef(0),
     offset = useRef(0);
   const elapsed = (r: Arena) =>
-    r.rounds[r.index].seconds * 1000 -
-    (r.deadline - (r.pausedAt || Date.now() + offset.current));
+    (r.pausedAt || Date.now() + offset.current) - roundStart(r);
   const redraw = useCallback(() => {
     const r = latest.current;
     if (!base.current || !r || r.index < 0) {

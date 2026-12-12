@@ -1,6 +1,43 @@
 import { test, expect } from '@playwright/test';
 test.use({ isMobile: true, hasTouch: true });
 
+test('memory keeps its first face set through a slow download and reconnect, then uses photos next round', async ({page}) => {
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url => url.pathname.endsWith('/arena-role-tiles.webp'), async route => {
+    await pending;
+    await route.continue();
+  });
+  await page.goto('/?game=arena');
+  await page.getByLabel('Tên của bạn').fill('Chủ giải');
+  await page.getByRole('button', { name: 'Tạo phòng Ai đỉnh nhất???' }).click();
+  const toggle = page.getByLabel('Dùng ảnh Ma Sói');
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+  const start = page.getByRole('button', { name: 'Bắt đầu giải' });
+  await start.click();
+  const cards = page.locator('.arena-memory button');
+  try {
+    await cards.first().click();
+    await expect(cards.first()).toHaveClass('revealed');
+  } finally {
+    release();
+  }
+  const face = await cards.first().getAttribute('aria-label');
+  await page.reload();
+  await expect(cards.first()).toHaveAttribute('aria-label', face!);
+  await expect(cards.first().locator('image')).toHaveCount(0);
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Chốt vòng ngay' }).click();
+  await page.getByRole('button', { name: 'Chơi giải mới trong phòng' }).click();
+  await expect(toggle).toBeChecked();
+  await start.click();
+  await cards.first().click();
+  await expect(cards.first().locator('image')).toHaveCount(1);
+  await page.reload();
+  await expect(cards.first().locator('image')).toHaveCount(1);
+});
+
 test('one player can start with zero eliminations and edit the recommended time', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.catalog-arena .game-description .button')).toHaveCSS('background-color', 'rgb(255, 121, 189)');
@@ -12,9 +49,9 @@ test('one player can start with zero eliminations and edit the recommended time'
   for (const input of await page.getByLabel('Số người bị loại').all()) {
     await expect(input).toHaveValue('0');
   }
-  const minuteBox = await page.getByLabel('Phút').first().boundingBox();
+  const difficultyBox = await page.getByLabel('Độ khó').first().boundingBox();
   const eliminationBox = await page.getByLabel('Số người bị loại').first().boundingBox();
-  expect(Math.abs(minuteBox!.y - eliminationBox!.y)).toBeLessThan(2);
+  expect(Math.abs(difficultyBox!.y - eliminationBox!.y)).toBeLessThan(2);
   await page.getByLabel('Độ khó').first().selectOption('2');
   await expect(page.getByLabel('Phút').first()).toHaveValue('5');
   await page.getByLabel('Mini-game').first().selectOption('jigsaw');

@@ -29,6 +29,10 @@
 .mod-flat .role-turn-hero{overflow:hidden;background:#172125 url('/art/roles/night.webp') center 50%/cover}
 .mod-flat .role-turn-hero:before{background:linear-gradient(90deg,#0c151bf2,#0c151b22)}
 .mod-flat .role-illustration{position:absolute;right:0;bottom:0;height:96%;width:58%;object-fit:contain;object-position:right bottom}
+@media(max-width:480px){
+  .mod-flat .role-turn-identity{max-width:52%}
+  .mod-flat .role-illustration{width:47%}
+}
 .mod-flat .mod-turn-dead .role-turn-hero{background-color:#080a0b}
 .mod-flat .mod-turn-dead .role-turn-hero:before{z-index:1;background:linear-gradient(90deg,#050607f7,#050607ac)}
 .mod-flat .mod-turn-dead .role-illustration{filter:grayscale(1) brightness(.32)}

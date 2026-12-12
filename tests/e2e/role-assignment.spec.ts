@@ -1,3 +1,4 @@
+import { portraitUrl } from '../../shared/games/werewolf-portraits';
 import { test, expect } from '@playwright/test';
 import { allRoles, createModeratorGame, roleOrder, roleLabel, suggestRoles, type MRole, type ModeratorGame } from '../../shared/games/werewolf-moderator';
 
@@ -32,7 +33,7 @@ test('all roles reveal inside the chosen holder tile, including legacy assignmen
     const effect=holder.locator(`[data-assignment-role="${role}"]`);
     await expect(effect).toBeVisible();
     await expect(holder).toHaveCSS('overflow','hidden');
-    await expect(effect.locator('.identity-portrait')).toHaveAttribute('src',`/art/roles/${role}.webp`);
+    await expect(effect.locator('.identity-portrait')).toHaveAttribute('src',portraitUrl(role));
     await expect.poll(()=>effect.locator('img.identity-portrait').evaluate((img:HTMLImageElement)=>img.naturalWidth)).toBeGreaterThan(0);
     await expect(actors.locator('.target-fx')).toHaveCount(0);
     await expect(page.getByRole('dialog')).toHaveCount(0);

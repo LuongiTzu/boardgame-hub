@@ -9,6 +9,45 @@ vi.mock('cloudflare:workers', () => ({
 
 afterEach(() => vi.useRealTimers());
 
+it('keeps quota rounds open past the configured time and lets only the host close the current round', async () => {
+  vi.useFakeTimers();
+  const start = Date.now();
+  const arena = {
+    host: 'host', phase: 'countdown', index: 0, deadline: start, pausedAt: 0,
+    rounds: [{ ...defaultRound(), closeMode: 'quota' }], quota: 1, passed: [],
+    players: [{ id: 'guest', status: 'playing', pct: 0, seq: 0 }], version: 1,
+  };
+  const state = { arena, creds: { host: {token: 'h'}, guest: {token: 'g'} }, expires: start + 86_400_000 };
+  const socket = (id: string, token: string) => ({
+    readyState: WebSocket.OPEN, deserializeAttachment: () => ({id, token}), send: vi.fn(),
+  });
+  const host = socket('host', 'h'), guest = socket('guest', 'g');
+  let ready: Promise<unknown>;
+  const ctx = {
+    storage: { get: async () => state, getAlarm: async () => start, setAlarm: vi.fn(),
+      list: async () => new Map(), put: vi.fn() },
+    blockConcurrencyWhile: (run: () => Promise<unknown>) => (ready = run()),
+    getWebSockets: () => [host, guest],
+  };
+  const room = new EliminationRoom(ctx as never, {});
+  await ready!;
+  const send = (ws: typeof host, type: string, index = 0) =>
+    room.webSocketMessage(ws as never, JSON.stringify({type, index, phase: 'playing'}));
+  await send(host, 'sync');
+  expect(arena.deadline).toBe(0);
+  vi.setSystemTime(start + 600_000);
+  await send(host, 'pause');
+  expect(arena.pausedAt).toBe(Date.now());
+  vi.setSystemTime(start + 610_000);
+  await send(host, 'resume');
+  expect(arena).toMatchObject({ phase: 'playing', startedAt: start + 10_000, deadline: 0, pausedAt: 0 });
+  await send(guest, 'close-round');
+  await send(host, 'close-round', 1);
+  expect(arena.phase).toBe('playing');
+  await send(host, 'close-round');
+  expect(arena).toMatchObject({ phase: 'ended', winner: null });
+});
+
 it.each(['jigsaw', 'memory', 'tubes', 'bricks'] as const)(
   'restores a playing %s room and schedules progress before the round deadline',
   async (game: Mini) => {

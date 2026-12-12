@@ -1,3 +1,4 @@
+import { portraitUrl } from '../../../shared/games/werewolf-portraits';
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { OnlineCommand, OnlineView } from '../../../shared/online';
@@ -297,7 +298,7 @@ export function OnlineRoom({ session, leave }: { session: Session; leave: () => 
       {room.gameId === 'werewolf' && phase === 'vote' && room.me.alive && !room.me.host && room.choice && room.memes?.enabled !== false && <MemeCard key={`waiting:${room.phaseId}`} memeId={reactionMeme(`${room.code}:${room.phaseId}:${room.me.id}`)} caption="Đã chốt niềm tin. Chờ quản trò chốt phiếu." kind="waiting"/>}
       {room.gameId !== 'werewolf' && room.messages.length > 0 && <details className="panel"><summary>Kết quả riêng của bạn</summary>{room.messages.map((message, index) => <p key={index}>{message}</p>)}</details>}
       {room.me.host && phase === 'night' && room.hostWolf && <section className="panel"><h3>Lựa chọn ban đêm</h3>
-        {transition?.currentDead ? <div className="online-dead-turn" role="status"><img src={`/art/roles/${transition.current}.webp`} alt=""/><div><small>LƯỢT GỌI VAI</small><h4>{roleLabel[transition.current]}</h4><strong>ĐÃ CHẾT · {deadHolders.map(player => player.name).join(', ') || roleLabel[transition.current]}</strong><p>Không thể dùng kỹ năng. Quản trò vẫn gọi tên vai, rồi chuyển lượt.</p></div></div> : transition && <p className="small-note">Lượt hiện tại: {roleLabel[transition.current]}. Nhắc vai này nhắm mắt trước khi chuyển. Người chơi xác nhận hoặc bỏ lượt vẫn chờ quản trò gọi vai tiếp theo.</p>}
+        {transition?.currentDead ? <div className="online-dead-turn" role="status"><img src={portraitUrl(transition.current)} alt=""/><div><small>LƯỢT GỌI VAI</small><h4>{roleLabel[transition.current]}</h4><strong>ĐÃ CHẾT · {deadHolders.map(player => player.name).join(', ') || roleLabel[transition.current]}</strong><p>Không thể dùng kỹ năng. Quản trò vẫn gọi tên vai, rồi chuyển lượt.</p></div></div> : transition && <p className="small-note">Lượt hiện tại: {roleLabel[transition.current]}. Nhắc vai này nhắm mắt trước khi chuyển. Người chơi xác nhận hoặc bỏ lượt vẫn chờ quản trò gọi vai tiếp theo.</p>}
         {!room.nightTransition?.currentDead && <HostChoiceSummary room={room}/>}
         {(room.actors ?? []).map(id => {
           const task = onlineTask({ phase: room.phase, wolf: room.hostWolf, players: names }, id);
