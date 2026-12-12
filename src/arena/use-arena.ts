@@ -1,3 +1,4 @@
+import { playMineSound } from './mine-sound';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '../lib/api';
 import type { Session } from '../lib/db';
@@ -40,7 +41,7 @@ export function useArena(session: Session) {
       !queue.current.length ||
       r.pausedAt ||
       r.phase !== 'playing' ||
-      base.current.kind === 'memory'
+      base.current.kind === 'memory' || base.current.kind === 'mines'
     ) {
       setBoard(base.current);
       return;
@@ -132,6 +133,9 @@ export function useArena(session: Session) {
             }
             confirmed.current = m.seq;
             const previous = base.current;
+            if (pending && m.changed && pending.move.a >= 0 && m.board?.kind === 'mines' && gameAudio.current) {
+              playMineSound(gameAudio.current, m.board.hit !== undefined ? 'hit' : pending.move.b === 1 ? 'flag' : 'dig');
+            }
             if (pending && m.type === 'ack' && previous?.kind === 'memory' && m.board?.kind === 'memory') {
               const matched = m.board.matched.length > previous.matched.length;
               const missed = m.board.hideAt > previous.hideAt;
@@ -146,6 +150,26 @@ export function useArena(session: Session) {
                 gain.gain.exponentialRampToValueAtTime(.001, now + .16);
                 tone.connect(gain).connect(ctx.destination);
                 tone.start(now); tone.stop(now + .17);
+              }
+            }
+            if (pending && m.changed && pending.move.a >= 0 && pending.move.b !== undefined &&
+                previous?.kind === 'tubes' && m.board?.kind === 'tubes') {
+              const dest: number[] = m.board.tubes[pending.move.b];
+              const ctx = gameAudio.current;
+              if (ctx?.state === 'running') {
+                const notes = [350, 440, 390];
+                if (dest.length === 4 && dest.every(color => color === dest[0])) notes.push(660, 880);
+                notes.forEach((frequency, i) => {
+                  const at = ctx.currentTime + i * .065;
+                  const tone = ctx.createOscillator(), gain = ctx.createGain();
+                  tone.frequency.setValueAtTime(frequency, at);
+                  tone.frequency.exponentialRampToValueAtTime(frequency * (i < 3 ? .7 : 1.08), at + .09);
+                  gain.gain.setValueAtTime(.001, at);
+                  gain.gain.exponentialRampToValueAtTime(.045, at + .012);
+                  gain.gain.exponentialRampToValueAtTime(.001, at + .11);
+                  tone.connect(gain).connect(ctx.destination);
+                  tone.start(at); tone.stop(at + .12);
+                });
               }
             }
             if (previous?.kind === 'bricks' && m.board?.kind === 'bricks') {
@@ -270,7 +294,7 @@ export function useArena(session: Session) {
     )
       return;
     const seq = (queue.current.at(-1)?.seq ?? confirmed.current) + 1;
-    if (base.current.kind === 'memory' || base.current.kind === 'bricks') {
+    if (base.current.kind !== 'jigsaw') {
       try {
         const ctx = gameAudio.current ??= new AudioContext();
         if (ctx.state === 'suspended') void ctx.resume().catch(() => {});

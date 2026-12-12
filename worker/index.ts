@@ -58,7 +58,7 @@ export default {
         const { success } = await env.ENTRY_LIMITER.limit({ key: entryKey });
         if (!success) return json({ error: 'Bạn thao tác quá nhanh. Hãy thử lại sau một phút.' }, 429);
       }
-      const arenaRoute = url.pathname.match(/^\/api\/arena\/([A-Z2-9]{8})\/(join|recover|ticket|ws|exit)$/);
+      const arenaRoute = url.pathname.match(/^\/api\/arena\/([A-Z2-9]{8})\/(join|recover|ticket|ws|exit|image)$/);
       if (arenaRoute) return env.ARENAS.get(env.ARENAS.idFromName(arenaRoute[1])).fetch(request);
       if (url.pathname === '/api/rooms' && request.method === 'POST') {
         const input = await body(request); const name = nickname(input.name);

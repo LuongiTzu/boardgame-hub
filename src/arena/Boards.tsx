@@ -1,4 +1,5 @@
-import { memo, useEffect, useId, useRef, useState } from 'react';
+import MineBoard from './MineBoard';
+import { type CSSProperties, memo, useEffect, useId, useRef, useState } from 'react';
 import {
   advanceBoard,
   blocks,
@@ -52,24 +53,25 @@ const puzzleImages = [
   '/art/roles/day2.webp',
   '/art/roles/night.webp',
 ];
-export function preloadPuzzle(level: number) {
+export function preloadPuzzle(level: number, image?: string) {
   const img = new Image();
-  img.src = puzzleImages[level];
+  img.src = image ?? puzzleImages[level];
 }
 type Props = {
+  image?: string;
   board: Board;
   round: Round;
   elapsed: number;
   disabled: boolean;
   move: (m: Move) => void;
 };
-const Piece = memo(function Piece({ id, n, outline = false }: { id: number; n: number; outline?: boolean }) {
+const Piece = memo(function Piece({ id, n, image, seed, outline = false }: { id: number; n: number; image: string; seed?: number; outline?: boolean }) {
   const clipId = useId();
   const x = id % n, y = Math.floor(id / n);
   // Neighbours trace the same cubic curves in opposite directions.
   function edge(vertical: boolean, row: number, col: number, reverse: boolean) {
     const border = vertical ? col : row;
-    const hash = Math.imul((row + 1) * 131 + col * 17 + (vertical ? 79 : 0), 0x45d9f3b) >>> 0;
+    const hash = Math.imul(((row + 1) * 131 + col * 17 + (vertical ? 79 : 0)) ^ (seed ?? 0), 0x45d9f3b) >>> 0;
     const center = 44 + hash % 13;
     const depth = (hash & 65536 ? 1 : -1) * (15 + hash % 5);
     const point = (u: number, v = 0) => vertical
@@ -86,17 +88,19 @@ const Piece = memo(function Piece({ id, n, outline = false }: { id: number; n: n
     edge(false,y+1,x,true), edge(true,y,x,true), 'Z'].join(' ');
   return <svg className="arena-piece" viewBox="0 0 100 100" aria-hidden="true">
     {!outline && <><defs><clipPath id={clipId}><path d={path}/></clipPath></defs>
-    <image href={puzzleImages[sizes.jigsaw.indexOf(n)]} x={-100*x} y={-100*y}
+    <image href={image} x={-100*x} y={-100*y}
       width={100*n} height={100*n} preserveAspectRatio="xMidYMid slice" clipPath={'url(#' + clipId + ')'}/></>}
     <path d={path} fill="none" stroke={outline ? "#33516a" : "#69cfb7"} strokeWidth={outline ? 1 : 1.6}/>
   </svg>;
 });
 function Puzzle({
+  image,
   board: b,
   move,
   disabled,
 }: {
   board: Jigsaw;
+  image: string;
   move: Props['move'];
   disabled: boolean;
 }) {
@@ -196,14 +200,14 @@ function Puzzle({
   return (
     <>
       <div ref={ghost} className="arena-ghost" hidden={dragPiece === null} aria-hidden="true">
-        {dragPiece !== null && <Piece id={dragPiece} n={b.n}/>}
+        {dragPiece !== null && <Piece image={image} seed={b.cutSeed} id={dragPiece} n={b.n}/>}
       </div>
       <p>
         Chạm mảnh rồi chạm ô, hoặc kéo mảnh đến vị trí bạn muốn.
       </p>
       <div className="arena-actions puzzle-toolbar">
         <div className="puzzle-reference-slot">
-          {peek && <img className="puzzle-reference" alt="Ảnh mẫu" src={puzzleImages[sizes.jigsaw.indexOf(b.n)]}/>}
+          {peek && <img className="puzzle-reference" alt="Ảnh mẫu" src={image}/>}
         </div>
         <button onClick={() => setZoom(!zoom)}>
           {zoom ? 'Thu nhỏ' : 'Phóng to'}
@@ -237,7 +241,7 @@ function Puzzle({
           {b.cells.map((_, cell) => <button key={'slot'+cell} disabled={disabled}
             data-cell={cell} aria-label={'Ô ' + (cell + 1)}
             onClick={() => { if (selected !== null) place(selected, cell); }}>
-            <Piece id={cell} n={b.n} outline/>
+            <Piece image={image} seed={b.cutSeed} id={cell} n={b.n} outline/>
           </button>)}
           {b.cells.map((cell,id) => {
             if (cell < 0) return null;
@@ -247,7 +251,7 @@ function Puzzle({
               className={selected === id ? 'chosen' : ''}
               style={{left: (cell % b.n + dx)*100/b.n+'%', top: (Math.floor(cell/b.n)+dy)*100/b.n+'%',
                 width: 100/b.n+'%', opacity: dragPiece === id ? 0 : undefined}}
-              {...pieceProps(id)}><Piece id={id} n={b.n}/></button>;
+              {...pieceProps(id)}><Piece image={image} seed={b.cutSeed} id={id} n={b.n}/></button>;
           })}
         </div>
       </div>
@@ -269,7 +273,7 @@ function Puzzle({
               style={{opacity: dragPiece === i ? 0 : undefined}}
               data-piece={i}
               {...pieceProps(i)}
-            ><Piece id={i} n={b.n}/></button>
+            ><Piece image={image} seed={b.cutSeed} id={i} n={b.n}/></button>
           ))}
       </div>
     </>
@@ -321,12 +325,14 @@ function BrickBoard({
         }),
       );
       if (!b.dead) {
-        const landing = landingY(b);
-        ctx.strokeStyle = brickColors[b.piece];
-        ctx.globalAlpha = .55;
-        for (const [dx, dy] of blocks(b.piece, b.rotation))
-          ctx.strokeRect((b.x + dx) * 20 + 2, (landing + dy) * 20 + 2, 16, 16);
-        ctx.globalAlpha = 1;
+        if (round.level === 0) {
+          const landing = landingY(b);
+          ctx.strokeStyle = brickColors[b.piece];
+          ctx.globalAlpha = .55;
+          for (const [dx, dy] of blocks(b.piece, b.rotation))
+            ctx.strokeRect((b.x + dx) * 20 + 2, (landing + dy) * 20 + 2, 16, 16);
+          ctx.globalAlpha = 1;
+        }
         for (const [dx, dy] of blocks(b.piece, b.rotation))
           square(x + dx, y + dy, b.piece + 1);
       }
@@ -442,10 +448,9 @@ function BrickBoard({
 }
 export default function Boards(props: Props) {
   const { board: b, round, disabled, move, elapsed } = props;
-  const [tube, setTube] = useState<number | null>(null);
-  const [pouring, setPouring] = useState<number | null>(null);
   if (b.kind === 'jigsaw')
-    return <Puzzle board={b} move={move} disabled={disabled} />;
+    return <Puzzle image={props.image ?? puzzleImages[round.level]} board={b} move={move} disabled={disabled} />;
+  if (b.kind === 'mines') return <MineBoard {...props} board={b} />;
   if (b.kind === 'bricks') return <BrickBoard {...props} board={b} />;
   if (b.kind === 'memory') {
     const n = sizes.memory[round.level] * 2;
@@ -494,54 +499,66 @@ export default function Boards(props: Props) {
       </>
     );
   }
-  return (
-    <>
-      <p>Chọn ống nguồn rồi chọn ống đích. Mỗi ống đầy chứa 4 lớp cùng màu.</p>
-      <button
-        disabled={disabled}
-        onClick={() => {
-          setTube(null);
-          move({ a: -1 });
-        }}
-      >
-        Làm lại bàn rót
-      </button>
-      <div
-        className="arena-tubes"
-        style={{
-          gridTemplateColumns:
-            'repeat(' + Math.ceil(b.tubes.length / 2) + ',1fr)',
-        }}
-      >
-        {b.tubes.map((t, i) => (
-          <button
-            key={i}
-            className={tube === i ? 'chosen' : pouring === i ? 'pouring' : ''}
-            onAnimationEnd={() => { if (pouring === i) setPouring(null); }}
-            disabled={disabled}
-            aria-label={
-              'Ống ' + (i + 1) + ': ' + t.map((c) => c + 1).join(', ')
-            }
-            onClick={() => {
-              if (tube === null) {
-                if (t.length) setTube(i);
-              } else {
-                if (tube !== i && pour(b.tubes.map(layers => [...layers]), tube, i)) {
-                  setPouring(tube);
-                  move({ a: tube, b: i });
-                }
-                setTube(null);
-              }
-            }}
-          >
-            {t.map((c, j) => (
-              <span key={j} style={{ background: colors[c] }}>
-                {c + 1}
-              </span>
-            ))}
-          </button>
-        ))}
-      </div>
-    </>
-  );
+  return <WaterBoard smallTube={b.smallTube} tubes={b.tubes} canUndo={!!b.history?.length} move={move} disabled={disabled}/>;
+}
+const pourDurationMs = 380;
+type PourAnimation = {
+  from: number; to: number; source: number[]; oldFill: number; amount: number;
+  dx: number; dy: number; side: number;
+};
+function WaterBoard({ tubes, smallTube, canUndo, move, disabled }: { smallTube?: number; tubes: number[][]; canUndo: boolean; move: Props['move']; disabled: boolean }) {
+  const [tube, setTube] = useState<number | null>(null);
+  const [flow, setFlow] = useState<PourAnimation | null>(null);
+  const rack = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!flow) return;
+    const timer = window.setTimeout(() => setFlow(null), pourDurationMs);
+    return () => window.clearTimeout(timer);
+  }, [flow]);
+  function choose(i: number) {
+    if (disabled || flow) return;
+    if (tube === null) {
+      if (tubes[i].length) setTube(i);
+      return;
+    }
+    setTube(null);
+    const next = tubes.map(layers => [...layers]);
+    if (!pour(next,tube,i,smallTube)) return;
+    const buttons = rack.current!.querySelectorAll('button');
+    const from = buttons[tube].getBoundingClientRect(), to = buttons[i].getBoundingClientRect();
+    const side = to.left > from.left ? -1 : 1;
+    setFlow({from:tube, to:i, source:[...tubes[tube]], oldFill:tubes[i].length,
+      amount:next[i].length - tubes[i].length, side,
+      dx:to.left-from.left+side*18, dy:to.top-from.top-30});
+    move({a:tube,b:i});
+  }
+  return <>
+    <p>Chọn ống nguồn rồi chọn ống đích. Ghép 4 lớp cùng màu để hoàn thành một ống.{smallTube !== undefined && ` Ống phụ số ${smallTube + 1} chỉ chứa 2 lớp.`}</p>
+    <div className="arena-actions">
+      <button disabled={disabled || !canUndo} onClick={() => { setTube(null); setFlow(null); move({a:-2}); }}>Hoàn tác lượt rót</button>
+      <button disabled={disabled} onClick={() => { setTube(null); setFlow(null); move({a:-1}); }}>Làm lại bàn rót</button>
+    </div>
+    <div className="arena-tubes" ref={rack} style={{'--pour-duration': pourDurationMs + 'ms', gridTemplateColumns:`repeat(${Math.ceil(tubes.length/2)},minmax(0,1fr))`} as CSSProperties}>
+      {tubes.map((layers,i) => {
+        const source = flow?.from === i, target = flow?.to === i;
+        const visible = source ? flow.source : layers;
+        const complete = layers.length === 4 && layers.every(c => c === layers[0]);
+        return <button key={i} disabled={disabled || !!flow} onClick={() => choose(i)}
+          aria-pressed={tube === i} aria-label={'Ống ' + (i+1) + (i === smallTube ? ' (tối đa 2 lớp): ' : ': ') + layers.map(c=>c+1).join(', ')}
+          className={[tube===i?'chosen':'',source?'pouring':'',complete?'complete':'',i===smallTube?'tube-short':''].join(' ')}
+          style={source ? {'--pour-x':flow.dx+'px','--pour-y':flow.dy+'px','--tilt':(-flow.side*48)+'deg'} as CSSProperties : undefined}>
+          <i className="tube-glass">
+            {visible.map((c,j)=><span key={j} className={'liquid-layer' +
+              (source && j >= visible.length-flow.amount ? ' outgoing' : '') +
+              (target && j >= flow.oldFill ? ' incoming' : '')}
+              style={{'--liquid':colors[c],'--delay':(-.31*(i+j))+'s'} as CSSProperties}>{c+1}</span>)}
+          </i>
+          {target && <svg className="tube-stream" viewBox="0 0 60 36" aria-hidden="true">
+            <path d={`M ${30+flow.side*18} 3 Q 30 -1 30 36`} fill="none"
+              stroke={colors[flow.source[flow.source.length-1]]} strokeWidth="5" strokeLinecap="round"/>
+          </svg>}
+        </button>;
+      })}
+    </div>
+  </>;
 }

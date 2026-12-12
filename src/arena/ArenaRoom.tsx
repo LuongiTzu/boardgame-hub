@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { ImagePlus, Upload } from 'lucide-react';
 import { defaultRound, validateRounds, type Arena } from '../../shared/arena';
 import {
   games,
@@ -13,19 +14,24 @@ import {
 import { db, type Session } from '../lib/db';
 import { useArena } from './use-arena';
 import Boards, { preloadPuzzle } from './Boards';
+import PuzzleCropDialog from './PuzzleCropDialog';
+import { puzzleImageUrl } from './puzzle-image';
 import './arena.css';
 
 function Setup({
+  session,
   room,
   send,
   online,
 }: {
+  session: Session;
   room: Arena;
   send: (m: object) => boolean;
   online: boolean;
 }) {
   const [rounds, setRounds] = useState(room.rounds),
     [compete, setCompete] = useState(room.hostPlays);
+  const [editing, setEditing] = useState<{round: number; file: File} | null>(null);
   const count = room.players.length - (compete ? 0 : 1);
   let available = count;
   const schedule = rounds.map((r, i) => {
@@ -64,6 +70,7 @@ function Setup({
           type="number"
           min={1}
           max={29}
+          disabled={editing !== null}
           value={rounds.length}
           onChange={(e) => {
             const n = Number(e.target.value);
@@ -81,7 +88,7 @@ function Setup({
         const before = remaining;
         remaining -= r.eliminate;
         return (
-          <fieldset key={i}>
+          <fieldset key={i} disabled={editing !== null}>
             <legend>
               Vòng {i + 1}
               {i === schedule.length - 1 ? ' · Chung kết' : ''}
@@ -92,7 +99,7 @@ function Setup({
                 value={r.game}
                 onChange={(e) => {
                   const game = e.target.value as Mini;
-                  update(i, { game, seconds: recommendedTime(game, r.level) });
+                  update(i, { game, imageId: undefined, seconds: recommendedTime(game, r.level) });
                 }}
               >
                 {Object.entries(games).map(([id, name]) => (
@@ -118,6 +125,27 @@ function Setup({
                 ))}
               </select>
             </label>
+            {r.game === 'jigsaw' && <div className="arena-image-picker">
+              <div className="arena-image-details">
+                {r.imageId
+                  ? <img alt={'Tranh ghép vòng ' + (i + 1)} src={puzzleImageUrl(room.code, r.imageId)} />
+                  : <span className="arena-image-icon"><ImagePlus aria-hidden="true" /></span>}
+                <div>
+                  <strong>Ảnh ghép từ máy</strong>
+                  <small>JPG, PNG hoặc WebP</small>
+                </div>
+              </div>
+              <label className="arena-image-action">
+                <Upload size={17} aria-hidden="true" />
+                <span>{r.imageId ? 'Đổi ảnh' : 'Chọn ảnh'}</span>
+                <input type="file" aria-label="Ảnh ghép từ máy" accept="image/jpeg,image/png,image/webp" onChange={e => {
+                  const file = e.currentTarget.files?.[0];
+                  e.currentTarget.value = '';
+                  if (file) setEditing({round:i, file});
+                }}/>
+              </label>
+              {r.imageId && <button className="arena-image-reset" type="button" onClick={() => update(i, {imageId: undefined})}>Dùng ảnh mặc định</button>}
+            </div>}
             <div className="arena-time">
               <span>Thời hạn</span>
               <div>
@@ -164,10 +192,13 @@ function Setup({
           </fieldset>
         );
       })}
+      {editing && <PuzzleCropDialog file={editing.file} session={session}
+        onCancel={() => setEditing(null)}
+        onSave={imageId => { update(editing.round, {imageId}); setEditing(null); }}/>}
       {error && <p role="status">{error}</p>}
       <div className="arena-actions">
         <button
-          disabled={!online}
+          disabled={!online || editing !== null}
           onClick={() =>
             send({ type: 'setup', rounds: schedule, hostPlays: compete })
           }
@@ -175,7 +206,7 @@ function Setup({
           Lưu thiết lập
         </button>
         <button
-          disabled={!online || !!error}
+          disabled={!online || editing !== null || !!error}
           onClick={() =>
             send({ type: 'start', rounds: schedule, hostPlays: compete })
           }
@@ -213,9 +244,9 @@ export default function ArenaRoom({
   const upcoming = r?.rounds[(r?.index ?? -1) + 1];
   const current = r?.rounds[r.index];
   useEffect(() => {
-    if (current?.game === 'jigsaw') preloadPuzzle(current.level);
-    if (upcoming?.game === 'jigsaw') preloadPuzzle(upcoming.level);
-  }, [current?.game, current?.level, upcoming?.game, upcoming?.level]);
+    if (current?.game === 'jigsaw') preloadPuzzle(current.level, current.imageId && puzzleImageUrl(session.code, current.imageId));
+    if (upcoming?.game === 'jigsaw') preloadPuzzle(upcoming.level, upcoming.imageId && puzzleImageUrl(session.code, upcoming.imageId));
+  }, [current?.game, current?.level, upcoming?.game, upcoming?.level, current?.imageId, upcoming?.imageId, session.code]);
   useEffect(() => {
     if (r?.phase === 'ended')
       void db.history
@@ -273,7 +304,7 @@ export default function ArenaRoom({
                 </div>
               </section>
               {host ? (
-                <Setup room={r} send={send} online={connected} />
+                <Setup session={session} room={r} send={send} online={connected} />
               ) : (
                 <section className="panel">
                   <h2>Lịch thi đấu</h2>
@@ -332,7 +363,8 @@ export default function ArenaRoom({
                   </div>
                   {r.phase === 'playing' &&
                   me?.status === 'playing' &&
-                  board ? (
+                  round.game === 'mines' && me.pct === 100 ? <p>Bạn đã hoàn thành bàn. Các suất qua vòng đã có người nhận.</p> :
+                  r.phase === 'playing' && me?.status === 'playing' && board ? (
                     <div className="arena-play-area" onMouseDown={event => {
                       // Pointer actions should not scroll a moving or newly disabled
                       // button into focus. Tab and keyboard activation stay native.
@@ -341,6 +373,7 @@ export default function ArenaRoom({
                     }}>
                     <Boards
                       key={r.index}
+                      image={round.imageId && puzzleImageUrl(session.code, round.imageId)}
                       board={board}
                       round={round}
                       elapsed={Math.max(0, round.seconds * 1000 - left)}
@@ -363,6 +396,7 @@ export default function ArenaRoom({
               </>
             )
           )}
+          {r.players.some(p => p.hitMine) && <p role="status">{r.players.filter(p => p.hitMine).map(p => p.name).join(', ')} đã mở trúng mìn.</p>}
           {r.players.some(p => p.toppedOut) && <p className="arena-top-out" role="status">{r.players.filter(p => p.toppedOut).map(p => p.name).join(', ')} thua · Gạch đã chạm trần.</p>}
           <section className="panel">
             <h2>

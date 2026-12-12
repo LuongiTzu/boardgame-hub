@@ -9,9 +9,14 @@ PWA tiếng Việt hỗ trợ nhiều board game trên điện thoại. Luồng 
 | Trò chơi | Dễ | Trung bình | Khó |
 | --- | --- | --- | --- |
 | Ghép Tranh | 5×5 | 6×6 | 7×7 |
-| Xếp Gạch | 15 hàng | 20 hàng | 25 hàng |
+| Xếp Gạch | 10 hàng | 15 hàng | 20 hàng |
 | Rót Nước | 6 màu | 8 màu | 10 màu |
 | Lật Thẻ | 12 cặp | 16 cặp | 20 cặp |
+| Dò Mìn | 8×8, 8 mìn | 10×10, 16 mìn | 12×12, 28 mìn |
+
+Trong vòng Ghép Tranh, quản trò có thể chọn ảnh JPG, PNG hoặc WebP từ máy. Kéo ảnh và chỉnh thanh thu phóng để chọn vùng vuông, rồi bấm **Dùng vùng này**. Game chia vùng đã chọn thành 25, 36 hoặc 49 mảnh theo độ khó. Mọi người trong vòng nhận cùng ảnh và cùng đường cắt.
+
+Trong vòng Dò Mìn, chạm một ô rồi chọn đào hoặc cắm cờ. Lần đào đầu tiên mở một vùng an toàn quanh ô đã chọn. Trúng mìn sẽ hiện vị trí mìn và cho phép chơi lại với bàn mới trong thời gian còn lại. Các suất qua vòng dành cho những người hoàn thành sớm nhất.
 
 Chỉ người hoàn thành đúng hạn mới đi tiếp. Nếu một vòng kết thúc sớm với ít người hơn dự kiến, phòng tính lại số suất của vòng sau. Một người còn lại sẽ vô địch; nếu không ai hoàn thành thì giải kết thúc không có người thắng. Khi mất mạng, dùng đúng phiên trên thiết bị hoặc mã khôi phục riêng để nhận lại trạng thái đã xác nhận.
 

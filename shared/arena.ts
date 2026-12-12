@@ -5,6 +5,7 @@ export type Seat = {
   name: string;
   status: 'watch' | 'playing' | 'passed' | 'out';
   toppedOut?: boolean;
+  hitMine?: boolean;
   pct: number;
   seq: number;
 };
@@ -42,6 +43,7 @@ export function validateRounds(rounds: Round[], count?: number) {
     if (
       !r ||
       !Object.hasOwn(games, r.game) ||
+      (r.imageId !== undefined && (r.game !== 'jigsaw' || typeof r.imageId !== 'string' || !/^[a-f0-9]{64}$/.test(r.imageId))) ||
       ![0, 1, 2].includes(r.level) ||
       !Number.isInteger(r.seconds) ||
       r.seconds < 30 ||
@@ -70,6 +72,7 @@ export function beginRound(room: Arena, now: number) {
     player.pct = 0;
     player.seq = 0;
     delete player.toppedOut;
+    delete player.hitMine;
   }
   room.quota = Math.max(
     1,
@@ -98,8 +101,10 @@ export function finish(room: Arena, player: Seat, now: number) {
     player.status !== 'playing'
   )
     return;
+  const mines = room.rounds[room.index].game === 'mines';
+  if (mines && room.passed.length >= room.quota) return;
   player.status = 'passed';
   player.pct = 100;
   room.passed.push(player.id);
-  if (room.passed.length === room.quota) closeRound(room, now);
+  if (room.passed.length === room.quota && (!mines || room.players.every(p => p.status !== 'playing'))) closeRound(room, now);
 }

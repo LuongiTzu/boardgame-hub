@@ -1,8 +1,11 @@
+import tubeLayouts from './tube-layouts.json' with { type: 'json' };
+
 export const games = {
   jigsaw: 'Ghép Tranh',
   bricks: 'Xếp Gạch',
   tubes: 'Rót Nước',
   memory: 'Lật Thẻ',
+  mines: 'Dò Mìn',
 } as const;
 export type Mini = keyof typeof games;
 export type Level = 0 | 1 | 2;
@@ -11,14 +14,17 @@ export type Round = {
   level: Level;
   seconds: number;
   eliminate: number;
+  imageId?: string;
 };
 export const levels = ['Dễ', 'Trung bình', 'Khó'];
 export const sizes = {
   jigsaw: [5, 6, 7],
-  bricks: [15, 20, 25],
+  bricks: [10, 15, 20],
   tubes: [6, 8, 10],
   memory: [12, 16, 20],
+  mines: [8, 10, 12],
 };
+export const mineCounts = [8, 16, 28];
 export const fallMs = [900, 700, 500];
 // Recommended time in seconds for each puzzle size; hosts can still adjust it.
 export const recommendedSeconds: Record<Mini, readonly [number, number, number]> = {
@@ -26,6 +32,7 @@ export const recommendedSeconds: Record<Mini, readonly [number, number, number]>
   bricks: [600, 900, 1200],
   tubes: [240, 360, 480],
   memory: [180, 240, 300],
+  mines: [180, 300, 480],
 };
 export function recommendedTime(game: Mini, level: Level) {
   return recommendedSeconds[game][level];
@@ -33,6 +40,7 @@ export function recommendedTime(game: Mini, level: Level) {
 export function preset(game: Mini, level: Level) {
   const n = sizes[game][level];
   if (game === 'jigsaw') return n + '×' + n + ' · ' + n * n + ' mảnh';
+  if (game === 'mines') return n + '×' + n + ' · ' + mineCounts[level] + ' mìn';
   if (game === 'memory') return n + ' cặp · ' + n * 2 + ' thẻ';
   return n + ' ' + (game === 'bricks' ? 'hàng' : 'màu');
 }
@@ -57,81 +65,104 @@ export function deck(level: Level, seed: number) {
     random(seed),
   );
 }
-export function pour(tubes: number[][], from: number, to: number) {
+export type Mines = {
+  kind: 'mines';
+  n: number;
+  clues: Record<number, number>;
+  flags: number[];
+  hit?: number;
+  first?: number;
+  attempt?: number;
+  revealedMines?: number[];
+};
+
+export function mineStart(n: number) {
+  return Math.floor(n / 2) * (n + 1);
+}
+
+function neighbors(cell: number, n: number) {
+  const cells: number[] = [];
+  const x = cell % n, y = Math.floor(cell / n);
+  for (let row = Math.max(0, y - 1); row <= Math.min(n - 1, y + 1); row++)
+    for (let col = Math.max(0, x - 1); col <= Math.min(n - 1, x + 1); col++)
+      if (row * n + col !== cell) cells.push(row * n + col);
+  return cells;
+}
+
+// Only the server derives the hidden mine positions from the round seed.
+export function minefield(level: Level, seed: number, opening?: number, attempt = 0) {
+  const n = sizes.mines[level], start = opening ?? mineStart(n);
+  const safe = new Set([start, ...neighbors(start, n)]);
+  return shuffle(Array.from({ length: n * n }, (_, i) => i).filter(i => !safe.has(i)), random(seed ^ Math.imul(attempt, 0x9e3779b1)))
+    .slice(0, mineCounts[level]);
+}
+
+function playMines(board: Mines, cell: number, action: number | undefined, hidden: number[], level: Level) {
+  if (cell === -1 && action === undefined && board.hit !== undefined) {
+    board.clues = {};
+    board.flags = [];
+    board.attempt = (board.attempt ?? 0) + 1;
+    delete board.hit;
+    delete board.first;
+    delete board.revealedMines;
+    return true;
+  }
+  if (cell < 0 || cell >= board.n ** 2 || board.hit !== undefined ||
+      board.clues[cell] !== undefined || hidden.length !== mineCounts[level]) return false;
+  const opening = !Object.keys(board.clues).length;
+  if (opening && action === 1) return false;
+  const flag = board.flags.indexOf(cell);
+  if (action === 1) {
+    if (flag >= 0) board.flags.splice(flag, 1);
+    else if (board.flags.length < mineCounts[level]) board.flags.push(cell);
+    else return false;
+    return true;
+  }
+  if (flag >= 0 || action !== undefined) return false;
+  const mines = new Set(hidden);
+  if (opening) board.first = cell;
+  if (mines.has(cell)) {
+    board.revealedMines = [...hidden];
+    board.hit = cell;
+    return true;
+  }
+  const queue = [cell];
+  while (queue.length) {
+    const next = queue.pop()!;
+    if (board.clues[next] !== undefined || board.flags.includes(next)) continue;
+    const around = neighbors(next, board.n);
+    const count = around.filter(i => mines.has(i)).length;
+    board.clues[next] = count;
+    if (!count) queue.push(...around);
+  }
+  return true;
+}
+
+export function pour(tubes: number[][], from: number, to: number, smallTube?: number) {
+  const capacity = to === smallTube ? 2 : 4;
   const a = tubes[from],
     b = tubes[to];
   if (
     !a?.length ||
     !b ||
     a === b ||
-    b.length === 4 ||
+    b.length >= capacity ||
     (b.length && b.at(-1) !== a.at(-1))
   )
     return false;
   const color = a.at(-1)!;
-  while (a.at(-1) === color && b.length < 4) b.push(a.pop()!);
+  while (a.at(-1) === color && b.length < capacity) b.push(a.pop()!);
   return true;
 }
-// Every reverse step is checked by replaying its forward pour.
 export function tubePuzzle(level: Level, seed: number) {
-  const count = sizes.tubes[level],
-    empty = level === 2 ? 1 : 2,
-    rand = random(seed);
-  let best: number[][] = [],
-    bestScore = -1;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    let tubes = Array.from({ length: count + empty }, (_, i) =>
-      i < count ? Array<number>(4).fill(i) : [],
-    );
-    for (let step = 0; step < count * 8; step++) {
-      const moves: { from: number; to: number; n: number; score: number }[] =
-        [];
-      for (let from = 0; from < tubes.length; from++)
-        for (let to = 0; to < tubes.length; to++) {
-          const a = tubes[from],
-            b = tubes[to],
-            color = a.at(-1);
-          if (from === to || color === undefined || b.at(-1) === color)
-            continue;
-          for (let n = 1; n <= 4 - b.length && a[a.length - n] === color; n++) {
-            if (a.length === n && !b.length) continue;
-            if (a.length !== n && a[a.length - n - 1] !== color) continue;
-            moves.push({ from, to, n, score: rand() + (b.length ? 0.3 : 0) });
-          }
-        }
-      if (!moves.length) break;
-      const m = moves.reduce((a, b) => (a.score > b.score ? a : b));
-      const before = tubes,
-        next = tubes.map((t) => [...t]);
-      next[m.to].push(...next[m.from].splice(-m.n));
-      const check = next.map((t) => [...t]);
-      if (
-        !pour(check, m.to, m.from) ||
-        check.some((t, i) => t.join() !== before[i].join())
-      )
-        throw Error('Đề rót không hợp lệ');
-      tubes = next;
-      const score = tubes.reduce(
-        (sum, t) => sum + t.filter((v, i) => i > 0 && v !== t[i - 1]).length,
-        0,
-      );
-      if (
-        tubes.filter((t) => !t.length).length === empty &&
-        score > bestScore
-      ) {
-        best = tubes;
-        bestScore = score;
-      }
-    }
-  }
-  // A reversible exchange gives a mixed board with the requested empty tubes.
-  if (bestScore < 1) {
-    best = Array.from({ length: count + empty }, (_, i) =>
-      i < count ? Array<number>(4).fill(i) : [],
-    );
-    for (let i = 0; i < count; i++) best[i][3] = (i + 1) % count;
-  }
-  return shuffle(best, rand);
+  const rand = random(seed);
+  const layouts = tubeLayouts[level];
+  const layout = layouts[Math.floor(rand() * layouts.length)];
+  const palette = shuffle(Array.from({length: sizes.tubes[level]}, (_, i) => i), rand);
+  // Renaming colors and permuting tubes preserve every step of a solution.
+  const tubes = layout.split(' ').map(stack => Array.from(stack, digit => palette[Number(digit)]));
+  tubes.push([], []);
+  return shuffle(tubes, rand);
 }
 export type Memory = {
   kind: 'memory';
@@ -140,9 +171,13 @@ export type Memory = {
   open: number[];
   hideAt: number;
 };
-export type Tubes = { kind: 'tubes'; tubes: number[][]; initial: number[][] };
+export type Tubes = { kind: 'tubes'; tubes: number[][]; initial: number[][];
+  smallTube?: number;
+  history?: [from: number, to: number, layers: number][];
+};
 export type Jigsaw = {
   kind: 'jigsaw';
+  cutSeed?: number;
   previews?: number;
   offsets?: Record<number, [number, number]>;
   cells: number[];
@@ -163,7 +198,7 @@ export type Bricks = {
   dead: boolean;
   lastClear?: { rows: number[]; at: number };
 };
-export type Board = Memory | Tubes | Jigsaw | Bricks;
+export type Board = Mines | Memory | Tubes | Jigsaw | Bricks;
 export type Move = { a: number; b?: number; dx?: number; dy?: number };
 const shapes = [
   [
@@ -225,15 +260,18 @@ export function pieceAt(seed: number, index: number) {
 export function makeBoard(round: Round, seed: number): Board {
   const n = sizes[round.game][round.level];
   switch (round.game) {
+    case 'mines': return { kind: 'mines', n, flags: [], clues: {} };
     case 'memory':
       return { kind: 'memory', faces: {}, matched: [], open: [], hideAt: 0 };
     case 'tubes': {
       const initial = tubePuzzle(round.level, seed);
-      return { kind: 'tubes', initial, tubes: initial.map((t) => [...t]) };
+      return { kind: 'tubes', initial, tubes: initial.map((t) => [...t]),
+        smallTube: round.level === 2 ? initial.findIndex(t => !t.length) : undefined };
     }
     case 'jigsaw':
       return {
         kind: 'jigsaw',
+        cutSeed: seed,
         n,
         cells: Array(n * n).fill(-1),
         tray: shuffle(
@@ -345,6 +383,7 @@ export function play(
   const { a, b: target } = move;
   if (!Number.isInteger(a)) return false;
   switch (b.kind) {
+    case 'mines': return playMines(b, a, target, hidden, round.level);
     case 'memory': {
       if (b.hideAt || a < 0 || a >= hidden.length || b.faces[a] !== undefined)
         return false;
@@ -358,16 +397,30 @@ export function play(
       }
       return true;
     }
-    case 'tubes':
+    case 'tubes': {
       if (a === -1 && b.initial) {
+        // Older hard rounds were created with just one spare tube.
+        if (b.initial.length === sizes.tubes[round.level] + 1) b.initial.push([]);
         b.tubes = b.initial.map((t) => [...t]);
+        if (round.level === 2) b.smallTube ??= b.initial.findIndex(t => !t.length);
+        b.history = [];
         return true;
       }
-      return (
-        target !== undefined &&
-        Number.isInteger(target) &&
-        pour(b.tubes, a, target)
-      );
+      if (a === -2) {
+        const last = b.history?.pop();
+        if (!last) return false;
+        const [from, to, layers] = last;
+        b.tubes[from].push(...b.tubes[to].splice(-layers));
+        return true;
+      }
+      if (target === undefined || !Number.isInteger(target) || !b.tubes[a]) return false;
+      const before = b.tubes[a].length;
+      if (!pour(b.tubes, a, target, b.smallTube)) return false;
+      const history = b.history ??= [];
+      history.push([a, target, before - b.tubes[a].length]);
+      if (history.length > 64) history.shift();
+      return true;
+    }
     case 'jigsaw': {
       if (a === -1) {
         if ((b.previews ?? 0) >= 4) return false;
@@ -414,6 +467,7 @@ export function play(
   }
 }
 export function progress(b: Board, r: Round) {
+  if (b.kind === 'mines') return Object.keys(b.clues).length / (b.n ** 2 - mineCounts[r.level]);
   if (b.kind === 'memory')
     return b.matched.length / (2 * sizes.memory[r.level]);
   if (b.kind === 'bricks') return Math.min(1, b.lines / sizes.bricks[r.level]);

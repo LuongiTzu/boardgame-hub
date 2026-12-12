@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import tubeLayouts from '../../shared/tube-layouts.json';
+import { tubeMoveLowerBound, tubeSolution } from '../../scripts/arena-players.mjs';
 import {
   beginRound,
   closeRound,
@@ -53,6 +55,53 @@ function table(): Arena {
   };
 }
 describe('Ai đỉnh nhất???', () => {
+  it('caps the short hard-mode tube at two layers and undoes a partial pour', () => {
+    const r = round('tubes',2);
+    const initial = [[3,3,3],[3],[]];
+    const b: Extract<Board,{kind:'tubes'}> = { kind:'tubes', initial, tubes:structuredClone(initial), smallTube:2 };
+    expect(play(b,r,{a:0,b:2},0)).toBe(true);
+    expect(b.tubes).toEqual([[3],[3],[3,3]]);
+    expect(play(b,r,{a:1,b:2},0)).toBe(false);
+    expect(play(b,r,{a:-2},0)).toBe(true);
+    expect(b.tubes).toEqual(initial);
+  });
+  it.each([0, 1, 2] as const)('verifies every banked layout at level %i with server rules', level => {
+    const r = round('tubes', level);
+    const [min, max] = [[12, 19], [20, 26], [27, 45]][level];
+    expect(new Set(tubeLayouts[level]).size).toBe(tubeLayouts[level].length);
+    expect(tubeLayouts[level].length).toBeGreaterThan(6);
+    for (const layout of tubeLayouts[level]) {
+      const stacks = layout.split(' ').map(t => Array.from(t, Number));
+      const initial = [...stacks, [], []];
+      const board: Extract<Board, {kind: 'tubes'}> = {
+        kind: 'tubes', initial, tubes: structuredClone(initial),
+        smallTube: level === 2 ? stacks.length : undefined,
+      };
+      expect(tubeMoveLowerBound(initial)).toBeGreaterThanOrEqual(min);
+      const path = tubeSolution(initial, board.smallTube, max, 500);
+      expect(path).toBeTruthy();
+      for (const [a, target] of path)
+        expect(play(board, r, {a, b: target}, 0)).toBe(true);
+      expect(progress(board, r)).toBe(1);
+    }
+  });
+  it.each([
+    ['4581','659A','','1282','A765','1342','A138','6484','97A6','5327','9973'],
+    ['47A2','1939','7585','26A8','4816','','5A95','3A83','4661','4327','1279'],
+  ].map(photo => ({photo})))('can finish the photographed hard board and recover after a wrong turn', ({photo}) => {
+    const r = round('tubes', 2);
+    const initial = photo.map(t => Array.from(t, c => parseInt(c, 16) - 1).reverse());
+    const b: Extract<Board, {kind:'tubes'}> = {kind:'tubes', initial, tubes:structuredClone(initial)};
+    for (const [a, target] of tubeSolution(initial)) expect(play(b,r,{a,b:target},0)).toBe(true);
+    expect(progress(b,r)).toBe(1);
+    play(b,r,{a:-1},0);
+    expect(b.tubes).toHaveLength(12);
+    const reset = structuredClone(b.tubes);
+    expect(play(b,r,{a:0,b:11},0)).toBe(true);
+    expect(play(b,r,{a:-2},0)).toBe(true);
+    expect(b.tubes).toEqual(reset);
+    expect(play(b,r,{a:-2},0)).toBe(false);
+  });
   it('uses seven tetrominoes with nineteen distinct rotated shapes', () => {
     const shapes = new Set<string>();
     for (let piece = 0; piece < 7; piece++)
@@ -77,6 +126,20 @@ describe('Ai đỉnh nhất???', () => {
     finish(a, a.players[0], 8010);
     expect(a.phase).toBe('ended');
     expect(a.winner).toBe(a.host);
+  });
+  it('reserves mine round places by finish order and eliminates remaining players at timeout', () => {
+    const room = table();
+    room.rounds = [{ ...defaultRound(), game:'mines', eliminate:7 }];
+    beginRound(room, 0);
+    room.phase = 'playing';
+    finish(room, room.players[0], 10);
+    finish(room, room.players[1], 11);
+    expect(room.phase).toBe('playing');
+    expect(room.passed).toEqual([room.players[0].id]);
+    expect(room.players[1].status).toBe('playing');
+    closeRound(room, room.deadline);
+    expect(room.players[1].status).toBe('out');
+    expect(room.winner).toBe(room.players[0].id);
   });
   it('offers longer recommended time as each game gets harder', () => {
     for (const game of ['memory', 'tubes', 'bricks', 'jigsaw'] as const) {
@@ -179,12 +242,11 @@ describe('Ai đỉnh nhất???', () => {
         for (const seed of [123, 456, 789]) {
           const t = tubePuzzle(level, seed);
           expect(t).toEqual(tubePuzzle(level, seed));
-          expect(t.filter((v) => v.length === 0)).toHaveLength(
-            level === 2 ? 1 : 2,
-          );
+          expect(t.filter((v) => v.length === 0)).toHaveLength(2);
           for (let c = 0; c < sizes.tubes[level]; c++)
             expect(t.flat().filter((v) => v === c)).toHaveLength(4);
-          expect(t.some((v) => new Set(v).size > 1)).toBe(true);
+          for (const stack of t.filter(stack => stack.length))
+            expect(new Set(stack).size).toBeGreaterThanOrEqual(level === 0 ? 2 : 3);
         }
         expect(pour([[1], [0]], 0, 1)).toBe(false);
         const t = [[2, 1, 1], [1], []];
@@ -198,7 +260,7 @@ describe('Ai đỉnh nhất???', () => {
         const r = round('bricks', level),
           b: Board = makeBoard(r, 1);
         if (b.kind !== 'bricks') throw Error();
-        expect(sizes.bricks[level]).toBe([15, 20, 25][level]);
+        expect(sizes.bricks[level]).toBe([10, 15, 20][level]);
         expect(recommendedTime('bricks',level)).toBe([600,900,1200][level]);
         validateRounds([{...r, seconds: recommendedTime('bricks',level), eliminate:0}],1);
         b.lines = sizes.bricks[level] - 1;

@@ -1,42 +1,48 @@
 import { blocks, play, pour, sizes } from '../shared/arena-games.ts';
 
-// Find a path through this particular board using only legal pours.
-function tubeSolution(initial) {
-  const seen = new Set(),
-    path = [];
+// A pour can merge at most one pair of color runs. Each color needs one final run.
+export function tubeMoveLowerBound(tubes) {
+  const colors = new Set();
+  let runs = 0;
+  for (const tube of tubes) {
+    for (let i = 0; i < tube.length; i++) {
+      colors.add(tube[i]);
+      if (tube[i] !== tube[i - 1]) runs++;
+    }
+  }
+  return runs - colors.size;
+}
+
+// Offline generation can limit search work and discard unproven candidates.
+export function tubeSolution(initial, smallTube, maxMoves = Infinity, maxStates = Infinity) {
+  const seen = new Map(), path = [];
+  let visited = 0;
   function search(tubes) {
-    if (
-      tubes.every(
-        (t) => !t.length || (t.length === 4 && t.every((x) => x === t[0])),
-      )
-    )
+    if (tubes.every(t => !t.length || (t.length === 4 && t.every(v => v === t[0]))))
       return true;
-    const key = tubes
-      .map((t) => t.join('.'))
-      .sort()
-      .join('|');
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (visited >= maxStates || path.length + tubeMoveLowerBound(tubes) > maxMoves ||
+        path.length >= maxMoves) return false;
+    const key = tubes.filter((_, i) => i !== smallTube).map(t => t.join('.')).sort().join('|')
+      + ':' + (tubes[smallTube]?.join('.') ?? '');
+    const remaining = maxMoves - path.length;
+    if (seen.has(key) && seen.get(key) >= remaining) return false;
+    seen.set(key, remaining);
+    visited++;
     const moves = [];
-    for (let from = 0; from < tubes.length; from++)
+    for (let from = 0; from < tubes.length; from++) {
+      const a = tubes[from];
+      if (!a.length) continue;
+      const uniform = a.every(v => v === a[0]);
+      if (uniform && a.length === 4) continue;
       for (let to = 0; to < tubes.length; to++) {
-        const a = tubes[from],
-          b = tubes[to];
-        if (
-          !a.length ||
-          (a.length === 4 && a.every((v) => v === a[0])) ||
-          (!b.length && a.every((v) => v === a[0]))
-        )
-          continue;
-        const next = tubes.map((t) => [...t]);
-        if (pour(next, from, to))
-          moves.push({
-            from,
-            to,
-            next,
-            score: (b.length ? 4 : 0) + (next[from].length ? 0 : 2),
-          });
+        const b = tubes[to];
+        if (!b.length && uniform && from !== smallTube && to !== smallTube) continue;
+        const next = tubes.map(t => [...t]);
+        if (pour(next, from, to, smallTube)) moves.push({
+          from, to, next, score: (b.length ? 4 : 0) + (next[from].length ? 0 : 2),
+        });
       }
+    }
     for (const m of moves.sort((a, b) => b.score - a.score)) {
       path.push([m.from, m.to]);
       if (search(m.next)) return true;
@@ -44,8 +50,9 @@ function tubeSolution(initial) {
     }
     return false;
   }
-  if (!search(initial)) throw Error('No solution found for generated tubes');
-  return path;
+  if (search(initial)) return path;
+  if (Number.isFinite(maxMoves) || Number.isFinite(maxStates)) return null;
+  throw Error('No solution found for generated tubes');
 }
 // Evaluate reachable landings by cleared lines, holes, column heights and roughness.
 function brickInputs(b, round) {
@@ -109,7 +116,7 @@ export async function solveBoard(c, move, sleep) {
   } else if (round.game === 'tubes') {
     // Earlier practice pours may have used the only empty tube.
     await move(c, -1);
-    for (const [from, to] of tubeSolution(c.board.tubes)) {
+    for (const [from, to] of tubeSolution(c.board.tubes, c.board.smallTube)) {
       if (!active()) break;
       await move(c, from, to);
     }

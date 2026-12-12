@@ -20,6 +20,7 @@ import {
   deck,
   fallMs,
   makeBoard,
+  minefield,
   play,
   progress,
   type Board,
@@ -280,6 +281,28 @@ export class EliminationRoom extends DurableObject<unknown> {
           now = Date.now();
         if (this.data && now >= this.data.expires)
           return json({ error: 'Phòng đã hết hạn.' }, 410);
+        if (op === 'image') {
+          if (!this.data) return json({ error: 'Không tìm thấy phòng.' }, 404);
+          if (req.method === 'GET') {
+            const id = url.searchParams.get('id') ?? '';
+            if (!/^[a-f0-9]{64}$/.test(id)) return json({ error: 'Mã ảnh không hợp lệ.' }, 400);
+            const bytes = await this.ctx.storage.get<Uint8Array>('image:' + id);
+            if (!bytes) return json({ error: 'Không tìm thấy ảnh.' }, 404);
+            return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400' } });
+          }
+          if (req.method !== 'POST') return json({ error: 'Phương thức không hợp lệ.' }, 405);
+          const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer /, '');
+          if (this.room.phase !== 'lobby' || await digest(token) !== this.data.creds[this.room.host]?.token)
+            return json({ error: 'Chỉ quản trò được tải ảnh khi thiết lập vòng.' }, 403);
+          const { jpeg } = await body(req, 132000);
+          if (typeof jpeg !== 'string' || jpeg.length > 131072) throw Error('Ảnh quá lớn.');
+          const bytes = Uint8Array.from(atob(jpeg), c => c.charCodeAt(0));
+          if (bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255 ||
+              bytes.at(-2) !== 255 || bytes.at(-1) !== 217) throw Error('Ảnh JPEG không hợp lệ.');
+          const id = await digest(jpeg);
+          await this.ctx.storage.put('image:' + id, bytes);
+          return json({ id });
+        }
         const input = req.method === 'POST' ? await body(req) : {};
 
         if (op === 'create' || op === 'join') {
@@ -469,12 +492,14 @@ export class EliminationRoom extends DurableObject<unknown> {
             r,
             msg.move as Move,
             elapsed,
-            r.game === 'memory' ? deck(r.level, this.data.seed) : [],
+            r.game === 'memory' ? deck(r.level, this.data.seed) :
+              board.kind === 'mines' ? minefield(r.level, this.data.seed,
+                board.first ?? (Object.keys(board.clues).length ? undefined : msg.move.a), board.attempt) : [],
           );
           const previousPct = player.pct;
           player.seq++;
           player.pct = Math.floor(100 * progress(board, r));
-          if (player.pct === 100) finish(room, player, now);
+          if (player.pct === 100 && previousPct < 100) finish(room, player, now);
           if (
             board.kind === 'bricks' &&
             board.dead &&
@@ -517,6 +542,9 @@ export class EliminationRoom extends DurableObject<unknown> {
               msg.rounds,
               msg.type === 'start' ? count : undefined,
             );
+            const imageKeys = [...new Set((msg.rounds as Round[]).flatMap(r => r.imageId ? ['image:' + r.imageId] : []))];
+            if (imageKeys.length && (await this.ctx.storage.get(imageKeys)).size !== imageKeys.length)
+              throw Error('Không tìm thấy ảnh ghép của vòng. Hãy chọn lại ảnh.');
             room.rounds = msg.rounds as Round[];
             room.hostPlays = msg.hostPlays;
             this.player(id).status = room.hostPlays ? 'playing' : 'watch';
@@ -526,6 +554,7 @@ export class EliminationRoom extends DurableObject<unknown> {
             for (const p of room.players) {
               p.status = p.id === room.host && !room.hostPlays ? 'watch' : 'playing';
               delete p.toppedOut;
+              delete p.hitMine;
               p.seq = p.pct = 0;
             }
             this.boards.clear();

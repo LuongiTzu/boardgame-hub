@@ -59,6 +59,11 @@ for (const game of ['memory', 'tubes', 'bricks'] as const) {
   test(
     'hard ' + game + ' on a 360px touch screen',
     async ({ page, request }) => {
+      const gestures: number[] = [];
+      if (game === 'bricks') page.on('websocket', socket => socket.on('framesent', frame => {
+        const packet = JSON.parse(frame.payload.toString());
+        if (packet.type === 'move') gestures.push(packet.move.a);
+      }));
       await page.setViewportSize({ width: 360, height: 780 });
       await page.goto('/?game=arena');
       await page.getByLabel('Tên của bạn').fill('Chủ giải');
@@ -98,9 +103,10 @@ for (const game of ['memory', 'tubes', 'bricks'] as const) {
         const cards = page.locator('.arena-memory button');
         await expect(cards).toHaveCount(40);
         await expect(cards.first()).toHaveClass('revealed');
+        await expect(cards.first().locator('.arena-card-inner')).toHaveCSS('transition-duration', '0.15s');
       } else if (game === 'tubes') {
         const tubes = page.locator('.arena-tubes button');
-        await expect(tubes).toHaveCount(11);
+        await expect(tubes).toHaveCount(12);
         expect((await tubes.first().boundingBox())!.width).toBeGreaterThanOrEqual(44);
         const full = tubes.filter({ has: page.locator('span') }).first();
         const empty = page
@@ -109,14 +115,29 @@ for (const game of ['memory', 'tubes', 'bricks'] as const) {
         const to = await empty.getAttribute('aria-label');
         await full.click();
         await empty.click();
+        await expect(page.locator('.tube-stream')).toBeVisible();
         await expect(
           page.getByRole('button', { name: to!, exact: true }),
         ).toHaveCount(0);
-        await page.getByRole('button',{name:'Làm lại bàn rót'}).click();
+        await page.getByRole('button',{name:'Hoàn tác lượt rót'}).click();
         await expect(page.getByRole('button',{name:to!,exact:true})).toBeVisible();
       } else {
         const canvas = page.locator('.arena-bricks');
+        await expect(area.getByText(/Đã xóa 0\/20 hàng/)).toBeVisible();
         await expect(canvas).toBeVisible();
+        await canvas.scrollIntoViewIfNeeded();
+        const bounds = (await canvas.boundingBox())!;
+        const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2;
+        const touch = await page.context().newCDPSession(page);
+        gestures.length = 0;
+        await page.touchscreen.tap(x, y);
+        for (const [dx, dy] of [[bounds.width * .22, 0], [0, 55]]) {
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{x,y}] });
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{x:x+dx,y:y+dy}] });
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        }
+        await expect.poll(() => gestures.slice()).toEqual([2, 1, 1, 4]);
+        await touch.detach();
         const initial = await canvas.evaluate((e) =>
           (e as HTMLCanvasElement).toDataURL(),
         );
@@ -142,10 +163,11 @@ for (const game of ['memory', 'tubes', 'bricks'] as const) {
         await page.getByRole('button', {name:'Tiếp tục',exact:true}).click();
         await page.locator('.arena-bricks').tap();
         const drop = page.getByRole('button', {name:'Thả ngay'});
-        for (let i = 0; i < 22 && await drop.isVisible(); i++) {
-          await drop.click();
-          if (await page.locator('.arena-top-out').isVisible()) break;
-        }
+        // The server may remove the controls between consecutive drops.
+        await expect.poll(async () => {
+          await drop.evaluateAll(buttons => (buttons[0] as HTMLButtonElement | undefined)?.click());
+          return page.locator('.arena-top-out').isVisible();
+        }, {intervals:[150]}).toBe(true);
         await expect(page.locator('.arena-top-out')).toContainText('Chủ giải thua');
       }
     },
@@ -262,4 +284,75 @@ test('mobile web invitation, playing host, recovery and final seat', async ({
     await context.close();
     await guestContext.close();
   }
+});
+
+test('custom jigsaw image survives reload and supplies all hard pieces', async ({ page }) => {
+  await page.goto('/?game=arena');
+  await page.getByLabel('Tên của bạn').fill('Chủ tranh');
+  await page.getByRole('button', {name:'Tạo phòng Ai đỉnh nhất???'}).click();
+  await page.getByLabel('Mini-game').selectOption('jigsaw');
+  // A center crop is green. Dragging to the right edge selects the blue stripe.
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 240; c.height = 160;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#00aa00'; ctx.fillRect(0, 0, 240, 160);
+    ctx.fillStyle = '#0000ff'; ctx.fillRect(160, 0, 80, 160);
+    return c.toDataURL().split(',')[1];
+  });
+  const picker = page.getByLabel('Ảnh ghép từ máy');
+  await picker.setInputFiles({name:'landscape.png', mimeType:'image/png', buffer:Buffer.from(png,'base64')});
+  const dialog = page.getByRole('dialog', {name:'Chọn vùng ghép tranh'});
+  await dialog.getByRole('slider').press('End');
+  await expect(dialog.getByRole('slider')).toHaveValue('400');
+  const frame = (await dialog.locator('canvas').boundingBox())!;
+  const y = frame.y + frame.height / 2;
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(frame.x + frame.width * .9, y);
+    await page.mouse.down();
+    await page.mouse.move(frame.x + frame.width * .05, y, {steps:8});
+    await page.mouse.up();
+  }
+  await dialog.getByRole('button', {name:'Dùng vùng này'}).click();
+  const preview = page.getByAltText('Tranh ghép vòng 1');
+  await expect(preview).toBeVisible();
+  const src = await preview.getAttribute('src');
+  expect(await preview.evaluate(async el => {
+    const img = el as HTMLImageElement;
+    await img.decode();
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    ctx.drawImage(img, 0, 0, 1, 1);
+    return ctx.getImageData(0,0,1,1).data[2];
+  })).toBeGreaterThan(245);
+  await picker.setInputFiles('public/icons/icon-192.png');
+  await dialog.getByRole('button', {name:'Hủy'}).click();
+  await expect(preview).toHaveAttribute('src', src!);
+  await page.getByLabel('Độ khó').selectOption('2');
+  await page.getByRole('button', {name:'Bắt đầu giải'}).click();
+  await expect(page.locator('.arena-piece image')).toHaveCount(49);
+  await page.reload();
+  await expect(page.locator('.arena-piece image').first()).toHaveAttribute('href', src!);
+  await page.getByRole('button', {name:/Xem ảnh mẫu/}).click();
+  await expect(page.getByAltText('Ảnh mẫu')).toHaveAttribute('src', src!);
+  expect(await page.getByAltText('Ảnh mẫu').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+});
+
+test('mines opens the chosen corner and restores a flag after reconnect', async ({ page }) => {
+  await page.goto('/?game=arena');
+  await page.getByLabel('Tên của bạn').fill('Người dò mìn');
+  await page.getByRole('button', {name:'Tạo phòng Ai đỉnh nhất???'}).click();
+  await page.getByLabel('Mini-game').selectOption('mines');
+  await page.getByRole('button', {name:'Bắt đầu giải'}).click();
+  const field = page.locator('.arena-mines');
+  await expect(field.locator('button')).toHaveCount(64);
+  await field.locator('button').first().click();
+  await page.getByRole('button', {name:'Hủy chọn'}).click();
+  await field.locator('button').first().click();
+  await page.getByRole('button', {name:'Đào ô'}).click();
+  await expect(field.locator('[data-cell="9"]')).toHaveAttribute('data-open','true');
+  await field.getByRole('button', {name:/chưa mở/}).first().click();
+  await page.getByRole('button', {name:'Cắm cờ',exact:true}).click();
+  await expect(field.getByRole('button', {name:/đã cắm cờ/})).toHaveCount(1);
+  await page.reload();
+  await expect(field.getByRole('button', {name:/đã cắm cờ/})).toHaveCount(1);
 });
