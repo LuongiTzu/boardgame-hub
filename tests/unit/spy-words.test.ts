@@ -25,7 +25,7 @@ describe('Undercover word library and clue notes',()=>{
     expect(filterSpyWords(builtInSpyWords,'food','easy',' BÚN ')).toEqual([original]);
   });
   it('draws only from the selected category or private pool, and rejects empty pools',()=>{
-    const setup={...defaultSpySetup(),wordTopic:'travel' as const,wordLevel:'funny' as const};
+    const setup={...defaultSpySetup(),openingHint:'Liên quan đến đời sống',wordTopic:'travel' as const,wordLevel:'funny' as const};
     const pool=spySetupWordPool(setup);expect(pool).toHaveLength(12);
     let game=drawSpyRoles(createSpyGame(setup,roster),()=>0);game=drawSpyWords(game,()=>0);
     expect([game.words!.civilian,game.words!.spy]).toEqual(pool[0]);
@@ -35,7 +35,7 @@ describe('Undercover word library and clue notes',()=>{
     expect(validateSpySetup({...setup,wordPool:[]},roster).join(' ')).toContain('Bộ lọc chưa có');
   });
   it('keeps notes separate per player and round, and preserves old saves without notes',()=>{
-    const original=createSpyGame(defaultSpySetup(),roster);
+    const original=createSpyGame({...defaultSpySetup(),openingHint:'Liên quan đến đời sống'},roster);
     const noted=noteSpyClue(original,'p0',1,'Món nóng');expect(original.clueNotes).toBeUndefined();
     const later=noteSpyClue({...noted,clueRound:2},'p0',2,'Có sợi');
     const another=noteSpyClue(later,'p1',2,'Ăn sáng');

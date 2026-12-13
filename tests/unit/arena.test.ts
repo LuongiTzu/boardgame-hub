@@ -85,12 +85,12 @@ function table(): Arena {
   };
 }
 describe('Ai đỉnh nhất???', () => {
-  it('caps the short hard-mode tube at two layers and undoes a partial pour', () => {
+  it('caps the short hard-mode tube at three layers and undoes a partial pour', () => {
     const r = round('tubes',2);
-    const initial = [[3,3,3],[3],[]];
+    const initial = [[3,3,3],[3],[3]];
     const b: Extract<Board,{kind:'tubes'}> = { kind:'tubes', initial, tubes:structuredClone(initial), smallTube:2 };
     expect(play(b,r,{a:0,b:2},0)).toBe(true);
-    expect(b.tubes).toEqual([[3],[3],[3,3]]);
+    expect(b.tubes).toEqual([[3],[3],[3,3,3]]);
     expect(play(b,r,{a:1,b:2},0)).toBe(false);
     expect(play(b,r,{a:-2},0)).toBe(true);
     expect(b.tubes).toEqual(initial);

@@ -6,7 +6,7 @@ import { beginSpyVote, commitSpyVote, continueSpyReveal, createSpyGame, drawSpyF
 
 const first=()=>0;
 function ready(count:number):SpyGame {
-  const setup={...defaultSpySetup(),count,counts:suggestSpyCounts(count),wordMode:'custom' as const,civilianWord:'Cà phê',spyWord:'Trà sữa',scoring:true};
+  const setup={...defaultSpySetup(),openingHint:'Liên quan đến đời sống',count,counts:suggestSpyCounts(count),wordMode:'custom' as const,civilianWord:'Cà phê',spyWord:'Trà sữa',scoring:true};
   const roster=Array.from({length:count},(_,i)=>({id:`p${i}`,name:`Người ${i+1}`,active:true,score:0}));
   let g=drawSpyFirst(drawSpyWords(drawSpyRoles(createSpyGame(setup,roster),first),first),first);
   for(const p of g.players)g=viewSpyCard(g,p.id);
@@ -20,7 +20,7 @@ const roleIds=(g:SpyGame,role:SpyRole)=>g.players.filter(p=>p.role===role).map(p
 
 describe('Undercover moderator game',()=>{
   it('shows a repeat-free preview and deals exactly the approved faction words',()=>{
-    const setup={...defaultSpySetup(),wordPool:[['A','B'],['C','D']] as [string,string][]};
+    const setup={...defaultSpySetup(),openingHint:'Liên quan đến đời sống',wordPool:[['A','B'],['C','D']] as [string,string][]};
     const preview=rollSpyWordPreview(setup,first);
     expect(preview).toEqual({civilian:'A',spy:'B'});
     const second=rollSpyWordPreview({...setup,wordPreview:preview},first);
@@ -78,7 +78,7 @@ describe('Undercover moderator game',()=>{
     expect(g.eliminations).toEqual([{id:white,round:1,revealed:true}]);expect(g.whiteQueue).toEqual([white]);expect(g.result).toBeUndefined();
     expect(g.clockMode).toBe('defense');expect(g.clock.remaining).toBe(g.setup.defenseSeconds*1000);
     g=guessSpyWhite(g,'  CÀ   PHÊ  ');expect(g.result?.winner).toBe('white');
-    expect(g.result?.awards.find(p=>p.id===white)?.points).toBe(5);
+    expect(g.result?.awards.find(p=>p.id===white)?.points).toBe(6);
     expect(()=>guessSpyWhite(g,'Cà phê')).toThrow('bước hiện tại');
   });
   it.each(['Sai',''])('resumes vote two after the first White guess %j and never gives that White another turn',answer=>{
@@ -100,8 +100,8 @@ describe('Undercover moderator game',()=>{
     g=commitSpyVote(toVote(g),[civilians[1],civilians[2]]);
     g=continueSpyReveal(g);expect(g.result?.winner).toBe('infiltrators');
     const spies=g.players.filter(p=>p.role==='spy');
-    for(const p of spies)expect(g.result?.awards.find(a=>a.id===p.id)?.points).toBe(8);
-    expect(g.result?.awards.find(a=>a.id===roleIds(g,'white')[0])?.points).toBe(5);
+    for(const p of spies)expect(g.result?.awards.find(a=>a.id===p.id)?.points).toBe(6);
+    expect(g.result?.awards.find(a=>a.id===roleIds(g,'white')[0])?.points).toBe(0);
   });
   it('awards eliminated teammates, settles once, and undo snapshots can restore the pre-score totals',()=>{
     let g=toVote(ready(7));const civilians=roleIds(g,'civilian'),spies=roleIds(g,'spy'),white=roleIds(g,'white')[0];
@@ -116,7 +116,7 @@ describe('Undercover moderator game',()=>{
   it('awards an eliminated spy when another intruder survives, and no points when scoring is off',()=>{
     let g=toVote(ready(7));const spy=roleIds(g,'spy')[0],civilians=roleIds(g,'civilian');
     g=commitSpyVote(g,[spy],first);g=continueSpyReveal(commitSpyVote(toVote(g),civilians.slice(0,3)));
-    expect(g.result?.winner).toBe('infiltrators');expect(g.result?.awards.find(p=>p.id===spy)?.points).toBe(8);
+    expect(g.result?.winner).toBe('infiltrators');expect(g.result?.awards.find(p=>p.id===spy)?.points).toBe(3);
     let noScore=toVote(ready(4));noScore.setup.scoring=false;
     noScore=continueSpyReveal(commitSpyVote(noScore,roleIds(noScore,'spy')));
     expect(noScore.result?.awards.every(p=>p.points===0)).toBe(true);

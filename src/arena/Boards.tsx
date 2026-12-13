@@ -116,6 +116,26 @@ function Puzzle({
   const ghost = useRef<HTMLDivElement>(null);
   const [dragPiece, setDragPiece] = useState<number | null>(null);
   const tray = useRef<HTMLDivElement>(null);
+  const slider = useRef<HTMLInputElement>(null);
+  const remaining = b.cells.filter(cell => cell < 0).length;
+  useEffect(() => {
+    const strip = tray.current!;
+    const range = slider.current!;
+    function sync() {
+      const limit = strip.scrollWidth - strip.clientWidth;
+      range.max = String(limit);
+      range.value = String(strip.scrollLeft);
+      range.disabled = limit <= 0;
+    }
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(strip);
+    strip.addEventListener('scroll', sync);
+    return () => {
+      observer.disconnect();
+      strip.removeEventListener('scroll', sync);
+    };
+  }, [remaining]);
   const surface = useRef<HTMLDivElement>(null);
   const sound = useRef<AudioContext | null>(null);
   const [flash, setFlash] = useState(0);
@@ -233,7 +253,7 @@ function Puzzle({
             Đưa mảnh về khay
           </button>
       </div>
-      <div className="arena-scroll" style={{padding: zoom ? '5%' : '3.5%'}}>
+      <div className="arena-scroll">
 
         <div
           ref={surface} className="arena-puzzle" tabIndex={-1} aria-label="Bàn ghép tranh"
@@ -260,7 +280,7 @@ function Puzzle({
         </div>
       </div>
       <div className="arena-tray-tools">
-        <strong>Khay mảnh · {b.cells.filter(cell => cell < 0).length}</strong>
+        <strong>Khay mảnh · {remaining}</strong>
         <button aria-label="Cuộn khay sang trái" onClick={() => tray.current?.scrollBy({left: -tray.current.clientWidth * .8})}>‹</button>
         <button aria-label="Cuộn khay sang phải" onClick={() => tray.current?.scrollBy({left: tray.current.clientWidth * .8})}>›</button>
       </div>
@@ -280,6 +300,10 @@ function Puzzle({
             ><Piece image={image} seed={b.cutSeed} id={i} n={b.n}/></button>
           ))}
       </div>
+      <input ref={slider} className="arena-tray-slider" type="range" min="0" defaultValue="0"
+        aria-label="Cuộn khay mảnh" onInput={e => {
+          if (tray.current) tray.current.scrollLeft = Number(e.currentTarget.value);
+        }}/>
     </>
   );
 }
@@ -471,6 +495,14 @@ function BrickBoard({
   );
 }
 export default function Boards(props: Props) {
+  useEffect(() => {
+    if (!window.matchMedia('(max-width: 720px)').matches) return;
+    const frame = requestAnimationFrame(() => {
+      const board = document.querySelector('.arena-play-area :is(.arena-memory, .arena-brick-stage, .arena-scroll)');
+      board?.scrollIntoView({block: 'start', behavior: 'instant'});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [props.roundKey]);
   const { board: b, round, disabled, move } = props;
   if (b.kind === 'jigsaw')
     return <Puzzle image={props.image ?? puzzleImages[round.level]} board={b} move={move} disabled={disabled} />;
@@ -499,6 +531,7 @@ function MemoryBoard({ board: b, round, elapsed, disabled, move, tiles, roundKey
   const pairs = sizes.memory[round.level];
   const faces = useMemo(() => roleFaces(roundSeed, pairs), [roundSeed, pairs]);
   const n = pairs * 2;
+  const columns = n === 40 ? 5 : 4;
   const mismatch = b.hideAt > elapsed;
   return (
     <>
@@ -508,8 +541,10 @@ function MemoryBoard({ board: b, round, elapsed, disabled, move, tiles, roundKey
       <div
         className="arena-memory"
         style={{
-          gridTemplateColumns: 'repeat(var(--memory-cols, ' + (n === 40 ? 5 : 4) + '),minmax(0,1fr))',
-        }}
+          '--mobile-cols': columns,
+          '--mobile-rows': Math.ceil(n / columns),
+          gridTemplateColumns: 'repeat(var(--memory-cols,var(--mobile-cols)),minmax(0,1fr))',
+        } as CSSProperties}
       >
         {Array.from({ length: n }, (_, i) => {
           const face =
@@ -577,7 +612,7 @@ function WaterBoard({ tubes, smallTube, canUndo, move, disabled }: { smallTube?:
     move({a:tube,b:i});
   }
   return <>
-    <p>Chọn ống nguồn rồi chọn ống đích. Ghép 4 lớp cùng màu để hoàn thành một ống.{smallTube !== undefined && ` Ống phụ số ${smallTube + 1} chỉ chứa 2 lớp.`}</p>
+    <p>Chọn ống nguồn rồi chọn ống đích. Ghép 4 lớp cùng màu để hoàn thành một ống.{smallTube !== undefined && ` Ống phụ số ${smallTube + 1} chứa tối đa 3 lớp.`}</p>
     <div className="arena-actions">
       <button disabled={disabled || !canUndo} onClick={() => { setTube(null); setFlow(null); move({a:-2}); }}>Hoàn tác lượt rót</button>
       <button disabled={disabled} onClick={() => { setTube(null); setFlow(null); move({a:-1}); }}>Làm lại bàn rót</button>
@@ -588,7 +623,7 @@ function WaterBoard({ tubes, smallTube, canUndo, move, disabled }: { smallTube?:
         const visible = source ? flow.source : layers;
         const complete = layers.length === 4 && layers.every(c => c === layers[0]);
         return <button key={i} disabled={disabled || !!flow} onClick={() => choose(i)}
-          aria-pressed={tube === i} aria-label={'Ống ' + (i+1) + (i === smallTube ? ' (tối đa 2 lớp): ' : ': ') + layers.map(c=>c+1).join(', ')}
+          aria-pressed={tube === i} aria-label={'Ống ' + (i+1) + (i === smallTube ? ' (tối đa 3 lớp): ' : ': ') + layers.map(c=>c+1).join(', ')}
           className={[tube===i?'chosen':'',source?'pouring':'',complete?'complete':'',i===smallTube?'tube-short':''].join(' ')}
           style={source ? {'--pour-x':flow.dx+'px','--pour-y':flow.dy+'px','--tilt':(-flow.side*48)+'deg'} as CSSProperties : undefined}>
           <i className="tube-glass">

@@ -141,7 +141,7 @@ function playMines(board: Mines, cell: number, action: number | undefined, hidde
 }
 
 export function pour(tubes: number[][], from: number, to: number, smallTube?: number) {
-  const capacity = to === smallTube ? 2 : 4;
+  const capacity = to === smallTube ? 3 : 4;
   const a = tubes[from],
     b = tubes[to];
   if (

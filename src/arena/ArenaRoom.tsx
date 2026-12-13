@@ -395,7 +395,7 @@ export default function ArenaRoom({
                           : 'Chưa ai giành suất. Giải sẽ kết thúc mà không có người thắng.';
                         if (window.confirm('Chốt vòng ngay? ' + outcome))
                           send({ type: 'close-round', index: r.index });
-                      }}>Chốt vòng ngay</button>
+                      }} aria-label="Chốt vòng ngay">Chốt vòng</button>
                     )}
                   </div>
                   {r.phase === 'playing' &&

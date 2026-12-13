@@ -18,10 +18,11 @@ describe('Undercover moderator setup',()=>{
     roster[1].score=-2;roster=addSpyPlayer(roster,'Chi');expect(roster[2].score).toBe(-2);
     expect(()=>addSpyPlayer(roster,' an ')).toThrow('đã có');
   });
-  it('rejects invalid durations, words and incomplete or unbalanced rosters',()=>{
-    const setup=defaultSpySetup();const roster=Array.from({length:7},(_,i)=>({id:String(i),name:`Người ${i}`,active:true,score:0}));
+  it('rejects invalid clue round limits, words and incomplete or unbalanced rosters',()=>{
+    const setup={...defaultSpySetup(),openingHint:'Liên quan đến đời sống'};const roster=Array.from({length:7},(_,i)=>({id:String(i),name:`Người ${i}`,active:true,score:0}));
     expect(validateSpySetup(setup,roster)).toEqual([]);
-    expect(validateSpySetup({...setup,defenseSeconds:0},roster)).toContain('Thời gian phải từ 1 giây đến 60 phút.');
+    expect(validateSpySetup({...setup,openingHint:''},roster).join(' ')).toContain('gợi ý mở đầu');
+    expect(validateSpySetup({...setup,clueRoundLimit:0 as 1},roster)).toContain('Số lượt gợi ý tối đa phải là 1, 2 hoặc 3.');
     expect(validateSpySetup({...setup,wordMode:'custom',spyWord:setup.civilianWord},roster)).toContain('Nhập hai từ khóa khác nhau, mỗi từ tối đa 3 tiếng.');
     expect(validateSpySetup({...setup,wordMode:'custom',spyWord:'Một từ quá dài'},roster)).toContain('Nhập hai từ khóa khác nhau, mỗi từ tối đa 3 tiếng.');
     expect(validateSpySetup(setup,roster.slice(1))).toContain('Chọn đúng 7 người tham gia ván.');
