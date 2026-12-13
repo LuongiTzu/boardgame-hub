@@ -159,7 +159,7 @@ function Puzzle({
       const tone = ctx.createOscillator(), gain = ctx.createGain(), now = ctx.currentTime;
       tone.frequency.setValueAtTime(660, now);
       gain.gain.setValueAtTime(.001, now);
-      gain.gain.exponentialRampToValueAtTime(.05, now + .012);
+      gain.gain.exponentialRampToValueAtTime(.20, now + .012);
       gain.gain.exponentialRampToValueAtTime(.001, now + .16);
       tone.connect(gain).connect(ctx.destination);
       tone.start(now); tone.stop(now + .17);

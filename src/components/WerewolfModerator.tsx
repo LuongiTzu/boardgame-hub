@@ -53,7 +53,7 @@ function ring(ctx: AudioContext) {
       oscillator.type = 'sine';
       oscillator.frequency.setValueAtTime(i === 3 ? 784 : 988, at);
       gain.gain.setValueAtTime(.001, at);
-      gain.gain.exponentialRampToValueAtTime(.32, at + .025);
+      gain.gain.exponentialRampToValueAtTime(.64, at + .025);
       gain.gain.exponentialRampToValueAtTime(.001, at + .43);
       oscillator.connect(gain).connect(ctx.destination);
       oscillator.start(at);

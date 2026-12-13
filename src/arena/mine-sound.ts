@@ -1,4 +1,4 @@
-﻿export function mineSoundEnabled() {
+export function mineSoundEnabled() {
   return localStorage.getItem('arena.mineSound') !== 'off';
 }
 
@@ -10,7 +10,7 @@ export function playMineSound(ctx: AudioContext, sound: 'flag' | 'dig' | 'hit') 
       const tone = ctx.createOscillator(), gain = ctx.createGain(), at = now + offset;
       tone.type = 'triangle';
       tone.frequency.setValueAtTime(pitch, at);
-      gain.gain.setValueAtTime(.085, at);
+      gain.gain.setValueAtTime(.28, at);
       gain.gain.exponentialRampToValueAtTime(.001, at + .09);
       tone.connect(gain).connect(ctx.destination);
       tone.start(at); tone.stop(at + .1);
@@ -26,7 +26,7 @@ export function playMineSound(ctx: AudioContext, sound: 'flag' | 'dig' | 'hit') 
   filter.type = blast ? 'lowpass' : 'bandpass';
   filter.frequency.setValueAtTime(blast ? 1900 : 2400, now);
   filter.frequency.exponentialRampToValueAtTime(blast ? 85 : 530, now + duration);
-  gain.gain.setValueAtTime(blast ? .23 : .16, now);
+  gain.gain.setValueAtTime(blast ? .58 : .48, now);
   gain.gain.exponentialRampToValueAtTime(.001, now + duration);
   noise.connect(filter).connect(gain).connect(ctx.destination);
   noise.start();

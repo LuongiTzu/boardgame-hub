@@ -145,7 +145,7 @@ export function useArena(session: Session) {
                 tone.frequency.setValueAtTime(matched ? 580 : 270, now);
                 tone.frequency.exponentialRampToValueAtTime(matched ? 820 : 185, now + .12);
                 gain.gain.setValueAtTime(.001, now);
-                gain.gain.exponentialRampToValueAtTime(.045, now + .012);
+                gain.gain.exponentialRampToValueAtTime(.18, now + .012);
                 gain.gain.exponentialRampToValueAtTime(.001, now + .16);
                 tone.connect(gain).connect(ctx.destination);
                 tone.start(now); tone.stop(now + .17);
@@ -164,7 +164,7 @@ export function useArena(session: Session) {
                   tone.frequency.setValueAtTime(frequency, at);
                   tone.frequency.exponentialRampToValueAtTime(frequency * (i < 3 ? .7 : 1.08), at + .09);
                   gain.gain.setValueAtTime(.001, at);
-                  gain.gain.exponentialRampToValueAtTime(.045, at + .012);
+                  gain.gain.exponentialRampToValueAtTime(.18, at + .012);
                   gain.gain.exponentialRampToValueAtTime(.001, at + .11);
                   tone.connect(gain).connect(ctx.destination);
                   tone.start(at); tone.stop(at + .12);
@@ -184,7 +184,7 @@ export function useArena(session: Session) {
                 tone.frequency.setValueAtTime(lost ? 320 : clear ? 530 : 440, now);
                 tone.frequency.exponentialRampToValueAtTime(lost ? 85 : clear ? 1050 : 630, now + duration);
                 gain.gain.setValueAtTime(.001, now);
-                gain.gain.exponentialRampToValueAtTime(.055, now + .008);
+                gain.gain.exponentialRampToValueAtTime(.22, now + .008);
                 gain.gain.exponentialRampToValueAtTime(.001, now + duration);
                 tone.connect(gain).connect(ctx.destination);
                 tone.start(now); tone.stop(now + duration);

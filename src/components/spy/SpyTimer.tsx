@@ -7,7 +7,7 @@ export function bell(audio:AudioContext) {
   for(let i=0;i<3;i++) {
     const oscillator=audio.createOscillator(),gain=audio.createGain(),at=audio.currentTime+i*.5;
     oscillator.frequency.value=i===2?784:988;
-    gain.gain.setValueAtTime(.001,at);gain.gain.exponentialRampToValueAtTime(.25,at+.02);gain.gain.exponentialRampToValueAtTime(.001,at+.4);
+    gain.gain.setValueAtTime(.001,at);gain.gain.exponentialRampToValueAtTime(.55,at+.02);gain.gain.exponentialRampToValueAtTime(.001,at+.4);
     oscillator.connect(gain).connect(audio.destination);oscillator.start(at);oscillator.stop(at+.45);
   }
 }
